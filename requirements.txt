@@ -1,0 +1,13 @@
+# Core simulation and mathematics
+numpy==1.26.4
+scipy==1.13.1
+simpy==4.1.1
+
+# Data handling
+pandas==2.2.2
+
+# Visualization (choose one or both depending on use)
+matplotlib==3.9.2
+
+# Optional: for geometric visualization of tower coverage
+networkx==3.3

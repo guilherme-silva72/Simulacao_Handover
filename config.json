@@ -1,0 +1,56 @@
+{
+  "config_geral_torres": {
+    "potencia_tx": 40
+  },
+
+  "torres": [
+    {
+      "posicao": [300,300],
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -80,
+        "A3_margem": 3,
+        "A4": -95,
+        "A5_1": -115,
+        "A5_2": -100
+      },
+      "torres_adjacentes": [1]
+    },
+    {
+      "posicao": [4300, 300],
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -80,
+        "A3_margem": 3,
+        "A4": -95,
+        "A5_1": -115,
+        "A5_2": -100
+      },
+      "torres_adjacentes": [0,2]
+    },
+    {
+      "posicao": [8300, 300],
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -80,
+        "A3_margem": 3,
+        "A4": -95,
+        "A5_1": -115,
+        "A5_2": -100
+      },
+      "torres_adjacentes": [1]
+    }
+  ],
+
+  "usuario": {
+    "posicao_inicial": [20, 20],
+    "velocidade": 10,
+    "ligado_a_celula_inicial": 0
+  },
+
+  "simulacao_execucao": {
+    "DURACAO_TOTAL_SEGUNDOS": 10000,
+    "DELTA_T_SEGUNDOS": 1,
+    "desvio_max_drift": 0
+  }
+}
