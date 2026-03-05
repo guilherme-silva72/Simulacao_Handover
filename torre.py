@@ -7,7 +7,8 @@ class Torre:
         potencia_tx,
         propagation_model,
         torres_adjacentes,
-        limiares_ho
+        limiares_ho,
+        limite_user
     ):
         self.id_torre = id_torre
         self.posicao = posicao
@@ -15,6 +16,7 @@ class Torre:
         self.propagation_model = propagation_model
         self.torres_adjacentes = torres_adjacentes
         self.ues_conectados = set()
+        self.limite_user = limite_user
 
         # ---------------- LIMIARES DE HANDOVER ----------------
         self.limiar_A1 = limiares_ho["A1"]

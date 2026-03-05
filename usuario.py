@@ -1,17 +1,27 @@
 from measurement_report import MeasurementReport
-
+from mobility_model import StraightLineModel # Importe os modelos necessários
 
 class Usuario:
-    def __init__(self, *, id_usuario, posicao_inicial, mobility_model):
+    def __init__(self, *, id_usuario, posicao_inicial, trajetoria, velocidade=5.0):
         self.id_usuario = id_usuario
-        self.mobility_model = mobility_model
-        self.ligado_a_celula = None
         self.posicao = posicao_inicial
+        self.trajetoria = trajetoria  # Agora a trajetória vive aqui
+        self.velocidade = velocidade
+        
+        # O usuário gerencia seu próprio modelo
+        self.mobility_model = StraightLineModel(
+            posicao_inicial=posicao_inicial,
+            velocidade=self.velocidade,
+            waypoints=self.trajetoria
+        )
+        
+        self.ligado_a_celula = None
 
     def mover(self, delta_t):
         self.posicao = self.mobility_model.atualizar_posicao(delta_t)
 
     def medir(self, torres, tempo):
+        # ... (mantém a lógica original de medição)
         rsrp_vizinhas = {}
         serv_rsrp = -999
 

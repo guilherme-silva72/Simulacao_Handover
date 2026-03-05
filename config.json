@@ -5,7 +5,7 @@
 
   "torres": [
     {
-      "posicao": [300,300],
+      "posicao": [1000,5000],
       "limiares_ho": {
         "A1": -80,
         "A2": -80,
@@ -14,10 +14,11 @@
         "A5_1": -115,
         "A5_2": -100
       },
-      "torres_adjacentes": [1]
+      "torres_adjacentes": [1],
+      "limite_user": 1
     },
     {
-      "posicao": [4300, 300],
+      "posicao": [5500, 5000],
       "limiares_ho": {
         "A1": -80,
         "A2": -80,
@@ -26,10 +27,11 @@
         "A5_1": -115,
         "A5_2": -100
       },
-      "torres_adjacentes": [0,2]
+      "torres_adjacentes": [0,2],
+      "limite_user": 1
     },
     {
-      "posicao": [8300, 300],
+      "posicao": [9500, 5000],
       "limiares_ho": {
         "A1": -80,
         "A2": -80,
@@ -38,19 +40,31 @@
         "A5_1": -115,
         "A5_2": -100
       },
-      "torres_adjacentes": [1]
+      "torres_adjacentes": [1],
+      "limite_user": 1
     }
   ],
 
-  "usuario": {
-    "posicao_inicial": [20, 20],
-    "velocidade": 10,
-    "ligado_a_celula_inicial": 0
-  },
+  "usuarios": [
+    {
+      "id": 1,
+      "posicao_inicial": [800, 5000],
+      "velocidade": 1000.0,
+      "ligado_a_celula_inicial": 0,
+      "trajetoria": [[10000, 5000], [2000, 5000]]
+    },
+    {
+      "id": 2,
+      "posicao_inicial": [845, 5000],
+      "velocidade": 15.0,
+      "ligado_a_celula_inicial": 0,
+      "trajetoria": [[10000, 5000]]
+    }
+  ],
 
   "simulacao_execucao": {
     "DURACAO_TOTAL_SEGUNDOS": 10000,
-    "DELTA_T_SEGUNDOS": 1,
+    "DELTA_T_SEGUNDOS": 0.16,
     "desvio_max_drift": 0
   }
 }

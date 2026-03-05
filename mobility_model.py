@@ -145,16 +145,66 @@ class RandomWalkModel(MobilityModel):
 
 class StraightLineModel(MobilityModel):
     """
-    Mobilidade determinística: o usuário anda sempre em linha reta
-    na direção fornecida na construção do modelo.
+    Mobilidade determinística por Waypoints com efeito 'Bate-Volta':
+    Ao chegar no último ponto, percorre o caminho inverso até o primeiro.
     """
-    def __init__(self, posicao_inicial: tuple, velocidade: float, direcao: tuple):
+    def __init__(self, posicao_inicial: tuple, velocidade: float, waypoints: tuple):
         super().__init__(posicao_inicial, velocidade)
-        # Normaliza a direção
-        d = np.array(direcao, dtype=float)
-        self.direcao = d / np.linalg.norm(d)
+        self.lista_waypoints = list(waypoints)
+        self.indice_atual = 0
+        self.sentido_direto = True # True = indo para o fim, False = voltando
+        # Removida a chamada recursiva do init
+
+    def _avancar_indice(self):
+        """Gerencia a lógica de inversão de sentido nas extremidades da lista."""
+        if self.sentido_direto:
+            if self.indice_atual < len(self.lista_waypoints) - 1:
+                self.indice_atual += 1
+            else:
+                # Chegou no último: inverte o sentido e começa a voltar
+                self.sentido_direto = False
+                self.indice_atual -= 1
+        else:
+            if self.indice_atual > 0:
+                self.indice_atual -= 1
+            else:
+                # Chegou no primeiro: inverte o sentido e começa a ir direto
+                self.sentido_direto = True
+                self.indice_atual += 1
 
     def atualizar_posicao(self, delta_t: float) -> tuple:
-        deslocamento = self.direcao * self.velocidade * delta_t
-        self.posicao += deslocamento
+        # Se não houver waypoints, permanece estático
+        if not self.lista_waypoints:
+            return tuple(self.posicao)
+
+        # Distância total que o UE pode percorrer neste frame (0.16s)
+        distancia_restante_no_frame = self.velocidade * delta_t 
+
+        # Loop para processar o movimento (permite atingir o ponto e já começar a ir para o próximo no mesmo frame)
+        # Limite de iterações para segurança, embora a lógica impeça recursão infinita
+        for _ in range(len(self.lista_waypoints)):
+            if distancia_restante_no_frame <= 0:
+                break
+
+            proximo_ponto = np.array(self.lista_waypoints[self.indice_atual], dtype=float)
+            vetor_direcao = proximo_ponto - self.posicao
+            distancia_ate_destino = np.linalg.norm(vetor_direcao)
+
+            # Caso 1: O UE chega no waypoint atual dentro deste frame
+            if distancia_restante_no_frame >= distancia_ate_destino and distancia_ate_destino > 0:
+                self.posicao = proximo_ponto
+                distancia_restante_no_frame -= distancia_ate_destino
+                self._avancar_indice() # Inverte o sentido se necessário
+                # O loop continua para usar o resto do tempo indo ao próximo ponto
+            
+            # Caso 2: O UE já está exatamente sobre o waypoint (ajuste de precisão)
+            elif distancia_ate_destino <= 1e-6:
+                self._avancar_indice()
+            
+            # Caso 3: O UE se move em direção ao waypoint mas não chega nele
+            else:
+                unidade_direcao = vetor_direcao / distancia_ate_destino
+                self.posicao = self.posicao + (unidade_direcao * distancia_restante_no_frame)
+                distancia_restante_no_frame = 0
+
         return tuple(self.posicao)

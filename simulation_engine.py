@@ -1,86 +1,134 @@
+import copy
+
 class SimulationEngine:
-    def __init__(self, ue, torres, controller, delta_t):
-        self.ue = ue
-        self.torres = torres
+    def __init__(self, usuarios, torres, controller, delta_t):
+        self.usuarios = usuarios if isinstance(usuarios, list) else [usuarios]
+        self.torres = {t.id_torre: t for t in torres}
         self.controller = controller
         self.delta_t = delta_t
         self.tempo = 0.0
+        self.history = []
+        self.debug_mode = True
+        self.paused_on_event = False
+        self.max_history_size = 1000
+        self.bloqueios_anteriores = {ue.id_usuario: False for ue in self.usuarios}
 
-    def step(self):
+        for ue in self.usuarios:
+            if ue.ligado_a_celula is not None:
+                tid = ue.ligado_a_celula
+                if tid in self.torres:
+                    self.torres[tid].conectar_ue(ue.id_usuario)
+
+    def step(self, foco_id=0):
+        if not self.debug_mode: self.paused_on_event = False
+        if self.paused_on_event: return None
+
         self.tempo += self.delta_t
+        todos_estados = {}
+        dados_foco = None
+        algo_disparou_este_frame = False 
 
-        self.ue.mover(self.delta_t)
+        for ue in self.usuarios:
+            ue.mover(self.delta_t)
+            report_ue = ue.medir(list(self.torres.values()), self.tempo)
+            target_id, ev_cont, ev_inst = self.controller.processar_relatorio(report_ue, self.delta_t, self)
 
-        report = self.ue.medir(self.torres, self.tempo)
+            # Filtro de eventos com adição de COORDENADAS
+            ev_inst_filtrados = []
+            bloqueado_agora = any("Bloqueio" in ev or "Bloqueada" in ev for ev in ev_inst)
+            
+            # Formata coordenadas (x, y) para o log
+            coord_str = f"({ue.posicao[0]:.0f}, {ue.posicao[1]:.0f})"
 
-        target, eventos_continuos, eventos_instantaneos = self.controller.processar_relatorio(report, self.delta_t)
+            for ev in ev_inst:
+                is_foco = (ue.id_usuario == foco_id)
+                if "Bloqueio" in ev or "Bloqueada" in ev:
+                    if not self.bloqueios_anteriores[ue.id_usuario]:
+                        # Adiciona o local ao log de bloqueio
+                        ev_inst_filtrados.append(f"UE{ue.id_usuario}: {ev} em {coord_str}")
+                        if is_foco: algo_disparou_este_frame = True
+                else:
+                    # Adiciona o local a todos os outros eventos (TTT, A2, Reconexão)
+                    ev_inst_filtrados.append(f"UE{ue.id_usuario}: {ev} em {coord_str}")
+                    if is_foco: algo_disparou_este_frame = True
 
-        if target is not None and target != self.ue.ligado_a_celula:
-            self.realizar_handover(target)
-        
-        distancias = {}
-        rsrp_todas = {}
-        rsrq_todas = {}
+            self.bloqueios_anteriores[ue.id_usuario] = bloqueado_agora
 
-        for t in self.torres:
-            dx = self.ue.posicao[0] - t.posicao[0]
-            dy = self.ue.posicao[1] - t.posicao[1]
-            dist = (dx**2 + dy**2) ** 0.5
-            distancias[t.id_torre] = dist
+            if ev_cont is None:
+                if ue.ligado_a_celula is not None:
+                    self.torres[ue.ligado_a_celula].desconectar_ue(ue.id_usuario)
+                    ue.ligado_a_celula = None
+            elif target_id is not None and target_id != ue.ligado_a_celula:
+                self.realizar_handover(ue, target_id)
 
-            rsrp = t.calcular_sinal_recebido(self.ue.posicao)
-            rsrq = rsrp - 3  # placeholder até modelo real
-            rsrp_todas[t.id_torre] = rsrp
-            rsrq_todas[t.id_torre] = rsrq
+            todos_estados[ue.id_usuario] = {"posicao": ue.posicao, "servidora": ue.ligado_a_celula}
+            
+            if dados_foco is None:
+                dados_foco = {"ev_inst": [], "report": report_ue, "posicao": ue.posicao, "target": target_id, "ev_cont": ev_cont}
+            dados_foco["ev_inst"].extend(ev_inst_filtrados)
+            
+            if ue.id_usuario == foco_id:
+                dados_foco.update({"report": report_ue, "posicao": ue.posicao, "target": target_id, "ev_cont": ev_cont})
 
-        
-        serving_id = self.ue.ligado_a_celula
-        serving_torre = next(t for t in self.torres if t.id_torre == serving_id)
-        adjacentes = serving_torre.torres_adjacentes
+        resumo = self._gerar_resumo_foco(todos_estados, dados_foco)
+        self._save_state(foi_breakpoint=algo_disparou_este_frame)
+        if algo_disparou_este_frame and self.debug_mode:
+            self.paused_on_event = True
 
-        vizinhas_validas = {
-            tid: rsrp for tid, rsrp in report.rsrp_vizinhas.items()
-            if tid in adjacentes
-        }
+        return resumo
 
-        if vizinhas_validas:
-            melhor_vizinha_id = max(vizinhas_validas, key=vizinhas_validas.get)
-            melhor_vizinha_rsrp = vizinhas_validas[melhor_vizinha_id]
-        else:
-            melhor_vizinha_id = -1
-            melhor_vizinha_rsrp = -140.0
-
-        print(self.controller.timers)
+    def _gerar_resumo_foco(self, todos_usuarios, dados_foco):
+        pos_foco = dados_foco["posicao"]
+        rsrp_foco = {t.id_torre: {"rsrp": t.calcular_sinal_recebido(pos_foco)} for t in self.torres.values()}
         return {
-            "posicao_ue": self.ue.posicao,
-            "celula_servidora": serving_id,
-            "rsrp_serv": report.rsrp_serv,
-            "melhor_vizinha": melhor_vizinha_id,
-            "rsrp_vizinha": melhor_vizinha_rsrp,
-            "handover": target is not None,
-            "todas_torres": {
-                tid: {
-                    "dist": distancias[tid],
-                    "rsrp": rsrp_todas[tid],
-                    "rsrq": rsrq_todas[tid]
-                }
-                for tid in rsrp_todas
-            },
-            "eventos_continuos": eventos_continuos,
-            "eventos_instantaneos": eventos_instantaneos,
-            "ttt": self.controller.timers.get(report.ue_id, {}).copy()
+            "todos_usuarios": todos_usuarios,
+            "rsrp_foco": rsrp_foco,
+            "eventos_instantaneos": dados_foco["ev_inst"],
+            "eventos_continuos": dados_foco["ev_cont"],
+            "celula_servidora": dados_foco["report"].serving_cell_id,
+            "posicao_ue": pos_foco,
+            "handover": (dados_foco["target"] is not None)
         }
 
+    def realizar_handover(self, ue, nova_celula):
+        if ue.ligado_a_celula is not None:
+            self.torres[ue.ligado_a_celula].desconectar_ue(ue.id_usuario)
+        ue.conectar_a(nova_celula)
+        self.torres[nova_celula].conectar_ue(ue.id_usuario)
 
-    def realizar_handover(self, nova_celula):
-        for t in self.torres:
-            t.desconectar_ue(self.ue.id_usuario)
+    def checar_limite_users(self, torre):
+        return len(torre.ues_conectados) >= torre.limite_user
 
-        self.ue.conectar_a(nova_celula)
+    def _save_state(self, foi_breakpoint=False):
+        estado = {
+            'tempo': self.tempo,
+            'usuarios': copy.deepcopy(self.usuarios),
+            'timers': copy.deepcopy(self.controller.timers),
+            'estados_eventos': copy.deepcopy(self.controller.estados_eventos),
+            'bloqueios_anteriores': copy.deepcopy(self.bloqueios_anteriores),
+            'is_breakpoint': foi_breakpoint
+        }
+        self.history.append(estado)
+        if len(self.history) > self.max_history_size: self.history.pop(0)
 
-        for t in self.torres:
-            if t.id_torre == nova_celula:
-                t.conectar_ue(self.ue.id_usuario)
-    
-    def timetotrigger(self, evento):
-        pass
+    def undo(self):
+        if len(self.history) < 2: return False
+        self.history.pop() 
+        target_state = None
+        while len(self.history) > 0:
+            temp_state = self.history.pop()
+            if temp_state.get('is_breakpoint', False) or len(self.history) == 0:
+                target_state = temp_state
+                break
+        if target_state:
+            self.tempo = target_state['tempo']
+            self.usuarios = target_state['usuarios']
+            self.controller.timers = target_state['timers']
+            self.controller.estados_eventos = target_state['estados_eventos']
+            self.bloqueios_anteriores = target_state['bloqueios_anteriores']
+            self.paused_on_event = target_state['is_breakpoint']
+            return True
+        return False
+
+    def resume_debug(self):
+        self.paused_on_event = False

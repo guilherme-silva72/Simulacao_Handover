@@ -1,227 +1,193 @@
 import tkinter as tk
 from tkinter import ttk
 
-
 class SimulationApp:
     def __init__(self, root, engine, config):
         self.root = root
-        self.root.title("Simulador de Handover em Tempo Real")
-
+        self.root.title("Simulador de Handover - Multi-User")
+        
         self.engine = engine
         self.config = config
-
         self.delta_t = config['simulacao_execucao']['DELTA_T_SEGUNDOS']
         self.tempo_decorrido = 0.0
         self.running = False
 
-        self.canvas_size = 800
+        # Configurações de Escala
+        self.canvas_size = 700
         self.world_size = 10000
         self.scale = self.canvas_size / self.world_size
 
         self.setup_ui()
-        self.desenhar_cenario()
+        self.desenhar_cenario() # Inicializa torres e marcadores
 
-    # ---------------- COORDENADAS ----------------
     def to_screen(self, x, y):
         return x * self.scale, self.canvas_size - (y * self.scale)
 
-    # ---------------- UI ----------------
     def setup_ui(self):
-        self.main_frame = ttk.Frame(self.root, padding="10")
-        self.main_frame.pack(fill=tk.BOTH, expand=True)
+        self.main_container = ttk.Frame(self.root, padding="10")
+        self.main_container.grid(row=0, column=0, sticky="nsew")
 
-        self.canvas = tk.Canvas(
-            self.main_frame,
-            width=self.canvas_size,
-            height=self.canvas_size,
-            bg="#f0f0f0",
-            borderwidth=2,
-            relief="ridge"
-        )
+        self.top_frame = ttk.Frame(self.main_container)
+        self.top_frame.grid(row=0, column=0, sticky="nsew")
+
+        self.canvas = tk.Canvas(self.top_frame, width=self.canvas_size, height=self.canvas_size, bg="white", relief="solid", borderwidth=1)
         self.canvas.pack(side=tk.LEFT, padx=5)
 
-        self.sidebar = ttk.Frame(self.main_frame, width=220)
-        self.sidebar.pack(side=tk.RIGHT, fill=tk.Y, padx=10)
+        self.sidebar = ttk.LabelFrame(self.top_frame, text=" Controles de Simulação ", padding="10")
+        self.sidebar.pack(side=tk.LEFT, fill=tk.Y, padx=10)
 
-        self.btn_toggle = ttk.Button(self.sidebar, text="Iniciar Simulação", command=self.toggle_sim)
-        self.btn_toggle.pack(pady=10, fill=tk.X)
+        self.btn_toggle = ttk.Button(self.sidebar, text="Iniciar", command=self.toggle_sim)
+        self.btn_toggle.pack(fill=tk.X, pady=5)
+
+        self.btn_resume = ttk.Button(self.sidebar, text="Continuar", command=self.resume_from_debug, state="disabled")
+        self.btn_resume.pack(fill=tk.X, pady=5)
+
+        self.btn_undo = ttk.Button(self.sidebar, text="⬅ Retroceder Passo", command=self.undo_step)
+        self.btn_undo.pack(fill=tk.X, pady=5)
+
+        ttk.Separator(self.sidebar).pack(fill='x', pady=10)
 
         self.lbl_tempo = ttk.Label(self.sidebar, text="Tempo: 0.0s", font=("Helvetica", 10, "bold"))
-        self.lbl_tempo.pack(pady=5)
+        self.lbl_tempo.pack(anchor="w")
+         
+        self.lbl_ue_info = ttk.Label(self.sidebar, text="Conectado: ---", foreground="blue")
+        self.lbl_ue_info.pack(anchor="w", pady=5)
 
-        self.lbl_sinal_atual = ttk.Label(self.sidebar, text="Sinal Servidor: --- dBm", foreground="green")
-        self.lbl_sinal_atual.pack(pady=2)
+        self.debug_var = tk.BooleanVar(value=True)
+        self.chk_debug = ttk.Checkbutton(self.sidebar, text="Pausar no Breakpoint", variable=self.debug_var, command=self.update_debug_mode)
+        self.chk_debug.pack(anchor="w", pady=10)
 
-        self.lbl_melhor_vizinha = ttk.Label(self.sidebar, text="Melhor Vizinha: ---", foreground="darkblue")
-        self.lbl_melhor_vizinha.pack(pady=2)
+        ttk.Label(self.sidebar, text="Níveis de Sinal (RSRP)", font=("Helvetica", 9, "bold")).pack(pady=(10, 0))
+        
+        self.tree_frame = ttk.Frame(self.sidebar)
+        self.tree_frame.pack(fill=tk.BOTH, expand=True, pady=5)
+        
+        self.rsrp_table = ttk.Treeview(self.tree_frame, columns=("ID", "RSRP"), show="headings", height=8)
+        self.rsrp_table.heading("ID", text="Torre")
+        self.rsrp_table.heading("RSRP", text="RSRP (dBm)")
+        self.rsrp_table.column("ID", width=60, anchor="center")
+        self.rsrp_table.column("RSRP", width=100, anchor="center")
+        self.rsrp_table.pack(side=tk.LEFT, fill=tk.BOTH)
 
-        self.lbl_sinal_vizinha = ttk.Label(self.sidebar, text="Sinal Vizinha: --- dBm", foreground="darkblue")
-        self.lbl_sinal_vizinha.pack(pady=2)
+        rsrp_scroll = ttk.Scrollbar(self.tree_frame, orient="vertical", command=self.rsrp_table.yview)
+        rsrp_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.rsrp_table.configure(yscrollcommand=rsrp_scroll.set)
 
-        ttk.Separator(self.sidebar).pack(fill='x', pady=5)
+        self.log_frame = ttk.LabelFrame(self.main_container, text=" Terminal de Eventos ")
+        self.log_frame.grid(row=1, column=0, sticky="ew", pady=10)
 
-        self.lbl_torre = ttk.Label(self.sidebar, text="Conectado: ---", foreground="blue")
-        self.lbl_torre.pack(pady=5)
+        self.terminal = tk.Text(self.log_frame, height=10, bg="#1e1e1e", fg="#d4d4d4", font=("Consolas", 10))
+        self.terminal.pack(fill=tk.BOTH, side=tk.LEFT, expand=True, padx=5, pady=5)
+        
+        scroll = ttk.Scrollbar(self.log_frame, command=self.terminal.yview)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.terminal.config(yscrollcommand=scroll.set)
 
-        self.log_text = tk.Text(self.sidebar, height=6, width=28, font=("Consolas", 8))
-        self.log_text.pack(pady=5)
+        self.terminal.tag_config("HO", foreground="#e74c3c", font=("Consolas", 10, "bold"))
+        self.terminal.tag_config("SYS", foreground="#3498db")
+        self.terminal.tag_config("DEBUG", foreground="#f1c40f")
 
-    # ---------------- DESENHO INICIAL ----------------
-    def desenhar_cenario(self):
-        self.tower_markers = {}
-        self.torres_labels = {}
+    def log(self, msg, tag="SYS"):
+        self.terminal.insert(tk.END, f"> {msg}\n", tag)
+        self.terminal.see(tk.END)
 
-        # Torres no mapa + painel lateral
-        for t in self.engine.torres:
-            sx, sy = self.to_screen(*t.posicao)
-            marker = self.canvas.create_oval(sx-6, sy-6, sx+6, sy+6, fill="gray")
-            self.canvas.create_text(sx, sy+15, text=f"T{t.id_torre}", font=("Arial", 8))
-            self.tower_markers[t.id_torre] = marker
+    def update_debug_mode(self):
+        self.engine.debug_mode = self.debug_var.get()
+        if not self.engine.debug_mode and self.engine.paused_on_event:
+            self.resume_from_debug()
+        status = "Ativado" if self.engine.debug_mode else "Desativado"
+        self.log(f"Modo Debug {status}", "DEBUG")
 
-            lbl = ttk.Label(self.sidebar, text=f"T{t.id_torre}: ---", font=("Consolas", 8))
-            lbl.pack(anchor="w")
-            self.torres_labels[t.id_torre] = lbl
-
-        ttk.Separator(self.sidebar).pack(fill='x', pady=5)
-
-        # Estados contínuos
-        ttk.Label(self.sidebar, text="Estados Ativos", font=("Helvetica", 9, "bold")).pack()
-        self.state_labels = {
-            "A1": ttk.Label(self.sidebar, text="A1: ---"),
-            "A2": ttk.Label(self.sidebar, text="A2: ---"),
-            "A4": ttk.Label(self.sidebar, text="A4: ---")
-        }
-        for lbl in self.state_labels.values():
-            lbl.pack(anchor="w")
-
-        ttk.Separator(self.sidebar).pack(fill='x', pady=5)
-
-        # Eventos instantâneos
-        ttk.Label(self.sidebar, text="Eventos Disparados", font=("Helvetica", 9, "bold")).pack()
-        self.event_log = tk.Text(self.sidebar, height=6, width=28, font=("Consolas", 8))
-        self.event_log.pack(pady=5)
-
-        ttk.Separator(self.sidebar).pack(fill='x', pady=5)
-
-        ttk.Label(
-            self.sidebar,
-            text="Time To Trigger",
-            font=("Helvetica", 9, "bold")
-        ).pack()
-
-
-        self.ttt_labels = {
-
-            "A3": ttk.Label(self.sidebar, text="A3: ---"),
-
-            "A5": ttk.Label(self.sidebar, text="A5: ---")
-
-        }
-
-        for lbl in self.ttt_labels.values():
-
-            lbl.pack(anchor="w")
-
-        # UE e linha de conexão
-        ux, uy = self.to_screen(*self.engine.ue.posicao)
-        self.ue_marker = self.canvas.create_oval(ux-6, uy-6, ux+6, uy+6, fill="red", outline="white", width=2)
-        self.conn_line = self.canvas.create_line(ux, uy, ux, uy, fill="green", dash=(4, 4))
-
-    # ---------------- CONTROLE ----------------
     def toggle_sim(self):
         self.running = not self.running
         self.btn_toggle.config(text="Pausar" if self.running else "Retomar")
         if self.running:
             self.step()
 
-    # ---------------- LOOP PRINCIPAL ----------------
-    def step(self):
+    def resume_from_debug(self):
+        """Libera a trava da engine e reinicia o loop da GUI."""
+        self.engine.resume_debug()
+        self.btn_resume.config(state="disabled")
+        self.log("Breakpoint liberado. Retomando simulação...", "SYS")
         if not self.running:
+            self.toggle_sim() # Reativa o loop chamando step()
+
+    def undo_step(self):
+        if self.engine.undo():
+            self.tempo_decorrido = self.engine.tempo
+            self.lbl_tempo.config(text=f"Tempo: {self.tempo_decorrido:.1f}s")
+            for ue in self.engine.usuarios:
+                ux, uy = self.to_screen(*ue.posicao)
+                self.canvas.coords(self.ue_markers[ue.id_usuario], ux-6, uy-6, ux+6, uy+6)
+                serv_id = ue.ligado_a_celula
+                if serv_id is not None:
+                    tx, ty = self.to_screen(*self.engine.torres[serv_id].posicao) # Acesso ao dict corrigido
+                    self.canvas.coords(self.conn_lines[ue.id_usuario], ux, uy, tx, ty)
+                    self.canvas.itemconfig(self.conn_lines[ue.id_usuario], state="normal")
+                else:
+                    self.canvas.itemconfig(self.conn_lines[ue.id_usuario], state="hidden")
+            self.log(f"Voltando ao breakpoint: {self.tempo_decorrido:.1f}s", "DEBUG")
+            if self.engine.paused_on_event:
+                self.btn_resume.config(state="normal")
+                self.running = False
+                self.btn_toggle.config(text="Retomar")
+        else:
+            self.log("Nenhum breakpoint encontrado.", "DEBUG")
+
+    def step(self):
+        if not self.running: return
+        if self.engine.paused_on_event:
+            self.btn_resume.config(state="normal")
+            self.running = False
+            self.btn_toggle.config(text="Retomar")
             return
-
-        report = self.engine.step()
-        eventos_continuos = set(report["eventos_continuos"])
-        eventos_instantaneos = report["eventos_instantaneos"]
-        ttt = report["ttt"]
-
-        self.tempo_decorrido += self.delta_t
-        self.lbl_tempo.config(text=f"Tempo: {self.tempo_decorrido:.1f}s")
-
-        # UE
-        ux, uy = self.to_screen(*report["posicao_ue"])
-        self.canvas.coords(self.ue_marker, ux-6, uy-6, ux+6, uy+6)
-
-        # Torre servidora
-        serv_id = report["celula_servidora"]
-        serv_torre = next(t for t in self.engine.torres if t.id_torre == serv_id)
-        tx, ty = self.to_screen(*serv_torre.posicao)
-        self.canvas.coords(self.conn_line, ux, uy, tx, ty)
-
-        self.lbl_sinal_atual.config(text=f"T{serv_id}: {report['rsrp_serv']:.1f} dBm")
-        self.lbl_melhor_vizinha.config(text=f"Melhor Vizinha: T{report['melhor_vizinha']}")
-        self.lbl_sinal_vizinha.config(text=f"Sinal Vizinha: {report['rsrp_vizinha']:.1f} dBm")
-        self.lbl_torre.config(text=f"Conectado: T{serv_id}")
-
-        # Atualiza torres
-        melhor_vizinha = report["melhor_vizinha"]
-        for tid, dados in report["todas_torres"].items():
-            self.torres_labels[tid].config(
-                text=f"T{tid}: {dados['rsrp']:.1f} dBm | {dados['rsrq']:.1f} dB | {dados['dist']:.0f} m"
-            )
-
-            cor = "gray"
-            if tid == serv_id:
-                cor = "blue"
-            elif tid == melhor_vizinha:
-                cor = "green"
-            if tid == serv_id and "A2" in eventos_continuos:
-                cor = "red"
-
-            self.canvas.itemconfig(self.tower_markers[tid], fill=cor)
-
-        # Estados contínuos
-        for ev in ["A1", "A2", "A4"]:
-            if ev in eventos_continuos:
-                self.state_labels[ev].config(text=f"{ev}: ATIVO", foreground="red")
-            else:
-                self.state_labels[ev].config(text=f"{ev}: ---", foreground="black")
-
-        # Eventos instantâneos
-        for ev in eventos_instantaneos:
-            self.event_log.insert(tk.END, f"[{self.tempo_decorrido:.1f}s] {ev} disparado\n")
-            self.event_log.see(tk.END)
-
-        # Log de HO
-        if report["handover"]:
-            self.log_text.insert(tk.END, f"[{self.tempo_decorrido:.1f}s] HO → T{serv_id}\n")
-            self.log_text.see(tk.END)
-
-        # ---------------- TTT ----------------
-
-        for evento in ["A3", "A5"]:
-
-            valor = ttt.get(evento, 0.0)
-
-            limite = self.engine.controller.ttt[evento]
-
-            if valor > 0:
-
-                self.ttt_labels[evento].config(
-
-                    text=f"{evento}: {valor:.2f} / {limite:.2f}s",
-
-                    foreground="orange"
-
-                )
-
-            else:
-
-                self.ttt_labels[evento].config(
-
-                    text=f"{evento}: ---",
-
-                    foreground="black"
-
-                )
-
+        foco_id = self.engine.usuarios[0].id_usuario
+        report = self.engine.step(foco_id=foco_id)
+        if not report:
+            self.root.after(20, self.step)
+            return
+        self._update_ui_elements(report)
+        if report["eventos_instantaneos"]:
+            for ev in report["eventos_instantaneos"]:
+                self.log(f"EVENTO: {ev} em {self.engine.tempo:.1f}s", "DEBUG")
+            if report.get("handover"):
+                self.log(f"HANDOVER: UE{foco_id} -> Torre {report['celula_servidora']}", "HO")
         self.root.after(20, self.step)
+
+    def _update_ui_elements(self, report):
+        self.lbl_tempo.config(text=f"Tempo: {self.engine.tempo:.1f}s")
+        for ue_id, dados in report["todos_usuarios"].items():
+            ux, uy = self.to_screen(*dados["posicao"])
+            self.canvas.coords(self.ue_markers[ue_id], ux-6, uy-6, ux+6, uy+6)
+            serv_id = dados["servidora"]
+            if serv_id is not None:
+                tx, ty = self.to_screen(*self.engine.torres[serv_id].posicao)
+                self.canvas.coords(self.conn_lines[ue_id], ux, uy, tx, ty)
+                self.canvas.itemconfig(self.conn_lines[ue_id], state="normal")
+            else:
+                self.canvas.itemconfig(self.conn_lines[ue_id], state="hidden")
+            if ue_id == self.engine.usuarios[0].id_usuario:
+                txt = f"UE{ue_id}: T{serv_id}" if serv_id is not None else "DESCONECTADO"
+                self.lbl_ue_info.config(text=txt, foreground="blue" if serv_id is not None else "red")
+        for i in self.rsrp_table.get_children(): self.rsrp_table.delete(i)
+        sorted_rsrp = sorted(report["rsrp_foco"].items(), key=lambda x: x[1]['rsrp'], reverse=True)
+        for tid, d in sorted_rsrp:
+            self.rsrp_table.insert("", "end", values=(f"T{tid}", f"{d['rsrp']:.1f}"))
+
+    def desenhar_cenario(self):
+        self.tower_markers = {}
+        # Correção da iteração sobre o dicionário de torres
+        for t_id, t in self.engine.torres.items():
+            sx, sy = self.to_screen(t.posicao[0], t.posicao[1])
+            marker = self.canvas.create_oval(sx-8, sy-8, sx+8, sy+8, fill="#bdc3c7")
+            self.canvas.create_text(sx, sy+18, text=f"T{t.id_torre}", font=("Arial", 8, "bold"))
+            self.tower_markers[t.id_torre] = marker
+
+        self.ue_markers = {}
+        self.conn_lines = {}
+        for i, ue in enumerate(self.engine.usuarios):
+            ux, uy = self.to_screen(ue.posicao[0], ue.posicao[1])
+            cor = "red" if i == 0 else "#34495e"
+            self.ue_markers[ue.id_usuario] = self.canvas.create_oval(ux-6, uy-6, ux+6, uy+6, fill=cor, outline="white")
+            self.conn_lines[ue.id_usuario] = self.canvas.create_line(ux, uy, ux, uy, fill="green", dash=(4, 4), state="hidden")
+        self.log("Sistema pronto. Clique em Iniciar. Foco no UE1.")
