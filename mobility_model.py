@@ -111,35 +111,52 @@ class DriftModel(MobilityModel):
 
 class RandomWalkModel(MobilityModel):
     """
-    Modelo de Caminhada Aleatória (Random Walk). 
-    A direção é redefinida aleatoriamente a cada passo, ignorando qualquer destino fixo.
+    Random Walk com Persistência: O UE caminha em uma direção por um intervalo
+    de tempo antes de mudar, garantindo que ele explore o mapa de 10k x 10k.
+    Inclui detecção de bordas para evitar que saia da tela.
     """
-    def __init__(self, posicao_inicial: tuple, velocidade: float):
+    def __init__(self, posicao_inicial: tuple, velocidade: float, limite_mapa: float = 10000.0):
         super().__init__(posicao_inicial, velocidade)
-        
-        # Inicializa a direção para um vetor aleatório para começar o movimento.
-        angulo_inicial = 2 * np.pi * np.random.rand()
-        self.direcao = np.array([np.cos(angulo_inicial), np.sin(angulo_inicial)])
+        self.limite_mapa = limite_mapa
+        self.tempo_na_direcao = 0.0
+        self.intervalo_mudanca = random.uniform(500, 1000) # Muda de direção a cada 50-100s
+        self._escolher_nova_direcao_aleatoria()
 
-    def definir_direcao(self, destino: tuple = None):
-        """
-        Redefine a direção para um vetor aleatório (característica do Random Walk).
-        O argumento 'destino' é ignorado.
-        """
-        angulo_aleatorio = 2 * np.pi * np.random.rand()
-        self.direcao = np.array([np.cos(angulo_aleatorio), np.sin(angulo_aleatorio)])
+    def _escolher_nova_direcao_aleatoria(self):
+        """Define um novo vetor unitário de direção aleatória."""
+        angulo = 2 * np.pi * np.random.rand()
+        self.direcao = np.array([np.cos(angulo), np.sin(angulo)])
+        self.tempo_na_direcao = 0.0
+        # Define quanto tempo ele manterá essa nova direção
+        self.intervalo_mudanca = random.uniform(500,1000)
 
     def atualizar_posicao(self, delta_t: float) -> tuple:
-        """
-        Define uma nova direção aleatória e move o UE com a velocidade definida.
-        """
-        # 1. Escolhe a nova direção aleatória para o passo atual
-        self.definir_direcao()
-        
-        # 2. Calcula o deslocamento e atualiza a posição
-        deslocamento = self.direcao * self.velocidade * delta_t
-        self.posicao += deslocamento
-        
+        self.tempo_na_direcao += delta_t
+
+        # 1. Verifica se é hora de mudar de direção por tempo
+        if self.tempo_na_direcao >= self.intervalo_mudanca:
+            self._escolher_nova_direcao_aleatoria()
+
+        # 2. Cálculo do deslocamento pretendido
+        proxima_pos = self.posicao + (self.direcao * self.velocidade * delta_t)
+
+        # 3. Tratamento de Fronteiras (Bounce/Rebatimento)
+        # Se bater em X ou Y, inverte a componente do vetor e força nova direção
+        saiu_da_borda = False
+        if proxima_pos[0] <= 0 or proxima_pos[0] >= self.limite_mapa:
+            self.direcao[0] *= -1 # Inverte direção X
+            saiu_da_borda = True
+            
+        if proxima_pos[1] <= 0 or proxima_pos[1] >= self.limite_mapa:
+            self.direcao[1] *= -1 # Inverte direção Y
+            saiu_da_borda = True
+
+        if saiu_da_borda:
+            # Recalcula a posição após rebater para garantir que está dentro
+            self.posicao += (self.direcao * self.velocidade * delta_t)
+        else:
+            self.posicao = proxima_pos
+
         return tuple(self.posicao)
     
 

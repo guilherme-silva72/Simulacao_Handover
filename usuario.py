@@ -1,21 +1,21 @@
 from measurement_report import MeasurementReport
-from mobility_model import StraightLineModel # Importe os modelos necessários
+from mobility_model import RandomWalkModel # Importe os modelos necessários
 
 class Usuario:
     def __init__(self, *, id_usuario, posicao_inicial, trajetoria, velocidade=5.0):
         self.id_usuario = id_usuario
         self.posicao = posicao_inicial
         self.trajetoria = trajetoria  # Agora a trajetória vive aqui
-        self.velocidade = velocidade
+        self.velocidade = 15.0
         
         # O usuário gerencia seu próprio modelo
-        self.mobility_model = StraightLineModel(
+        self.mobility_model = RandomWalkModel(
             posicao_inicial=posicao_inicial,
-            velocidade=self.velocidade,
-            waypoints=self.trajetoria
+            velocidade=self.velocidade
         )
         
         self.ligado_a_celula = None
+        self.ultima_celula_id = None
 
     def mover(self, delta_t):
         self.posicao = self.mobility_model.atualizar_posicao(delta_t)

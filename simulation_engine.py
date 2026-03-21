@@ -1,4 +1,6 @@
 import copy
+from dados import DadosHandover
+import json
 
 class SimulationEngine:
     def __init__(self, usuarios, torres, controller, delta_t):
@@ -12,12 +14,21 @@ class SimulationEngine:
         self.paused_on_event = False
         self.max_history_size = 1000
         self.bloqueios_anteriores = {ue.id_usuario: False for ue in self.usuarios}
+        self.dados_handover = DadosHandover(sucessos=0, falhas_ttt=0, quedas_ttt=0, ping_pongs=0)
+        self.tempo_critico_ping_pong = None
+        self.load_config("config.json")
 
         for ue in self.usuarios:
             if ue.ligado_a_celula is not None:
                 tid = ue.ligado_a_celula
                 if tid in self.torres:
                     self.torres[tid].conectar_ue(ue.id_usuario)
+    
+    def load_config(self, config_path):
+        with open(config_path) as f:
+            config = json.load(f)
+        
+        self.tempo_critico_ping_pong = config["config_geral_torres"]["tempo_critico_ping_pong_segundos"]
 
     def step(self, foco_id=0):
         if not self.debug_mode: self.paused_on_event = False
@@ -31,7 +42,7 @@ class SimulationEngine:
         for ue in self.usuarios:
             ue.mover(self.delta_t)
             report_ue = ue.medir(list(self.torres.values()), self.tempo)
-            target_id, ev_cont, ev_inst = self.controller.processar_relatorio(report_ue, self.delta_t, self)
+            target_id, ev_cont, ev_inst = self.controller.processar_relatorio(report_ue, self.delta_t, self.dados_handover, self)
 
             # Filtro de eventos com adição de COORDENADAS
             ev_inst_filtrados = []
@@ -75,6 +86,12 @@ class SimulationEngine:
         if algo_disparou_este_frame and self.debug_mode:
             self.paused_on_event = True
 
+        if self.tempo >= 300 and self.tempo < 301:  # Limite de tempo para evitar loops infinitos
+            print(f"Sucessos: {self.dados_handover.sucessos}")
+            print(f"Falhas TTT: {self.dados_handover.falhas_ttt}")
+            print(f"Ping Pongs: {self.dados_handover.ping_pongs}")
+            print(f"Quedas TTT: {self.dados_handover.quedas_ttt}")
+
         return resumo
 
     def _gerar_resumo_foco(self, todos_usuarios, dados_foco):
@@ -91,10 +108,25 @@ class SimulationEngine:
         }
 
     def realizar_handover(self, ue, nova_celula):
+        tempo_atual = self.tempo
+        
+        
+        # Verifica se está voltando para a célula imediatamente anterior
+        if ue.ultima_celula_id == nova_celula:
+            if (tempo_atual - ue.tempo_ultimo_ho) <= self.tempo_critico_ping_pong:
+                self.dados_handover.ping_pongs += 1
+
+        # Atualiza o histórico no objeto UE antes de trocar
+        ue.ultima_celula_id = ue.ligado_a_celula
+        ue.tempo_ultimo_ho = tempo_atual
+
+        # Execução técnica do Handover
         if ue.ligado_a_celula is not None:
             self.torres[ue.ligado_a_celula].desconectar_ue(ue.id_usuario)
+        
         ue.conectar_a(nova_celula)
         self.torres[nova_celula].conectar_ue(ue.id_usuario)
+        self.dados_handover.sucessos += 1
 
     def checar_limite_users(self, torre):
         return len(torre.ues_conectados) >= torre.limite_user
