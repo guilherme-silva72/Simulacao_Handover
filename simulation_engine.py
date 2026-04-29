@@ -3,11 +3,12 @@ from dados import DadosHandover
 import json
 
 class SimulationEngine:
-    def __init__(self, usuarios, torres, controller, delta_t):
+    def __init__(self, usuarios, torres, controller, delta_t, bbox):
         self.usuarios = usuarios if isinstance(usuarios, list) else [usuarios]
         self.torres = {t.id_torre: t for t in torres}
         self.controller = controller
         self.delta_t = delta_t
+        self.bbox = bbox
         self.tempo = 0.0
         self.history = []
         self.debug_mode = True
@@ -29,6 +30,7 @@ class SimulationEngine:
             config = json.load(f)
         
         self.tempo_critico_ping_pong = config["config_geral_torres"]["tempo_critico_ping_pong_segundos"]
+        self.tempo_limite = config["simulacao_execucao"]["DURACAO_TOTAL_SEGUNDOS"]
 
     def step(self, foco_id=0):
         if not self.debug_mode: self.paused_on_event = False
@@ -86,12 +88,16 @@ class SimulationEngine:
         if algo_disparou_este_frame and self.debug_mode:
             self.paused_on_event = True
 
-        if self.tempo >= 300 and self.tempo < 301:  # Limite de tempo para evitar loops infinitos
+        if self.tempo >= self.tempo_limite-10:  # Limite de tempo para evitar loops infinitos
+        
+            self.running = False
             print(f"Sucessos: {self.dados_handover.sucessos}")
-            print(f"Falhas TTT: {self.dados_handover.falhas_ttt}")
             print(f"Ping Pongs: {self.dados_handover.ping_pongs}")
             print(f"Quedas TTT: {self.dados_handover.quedas_ttt}")
-
+            proporcao = self.dados_handover.sucessos /  self.dados_handover.quedas_ttt
+            print(f"proporção sucesso/falha: {proporcao}")
+        
+        print(f"Tempo: {self.tempo:.2f}s / {self.tempo_limite} ")
         return resumo
 
     def _gerar_resumo_foco(self, todos_usuarios, dados_foco):
@@ -113,7 +119,10 @@ class SimulationEngine:
         
         # Verifica se está voltando para a célula imediatamente anterior
         if ue.ultima_celula_id == nova_celula:
+
+            print("condicional funcionando")
             if (tempo_atual - ue.tempo_ultimo_ho) <= self.tempo_critico_ping_pong:
+                print("ping_pong detecatado")
                 self.dados_handover.ping_pongs += 1
 
         # Atualiza o histórico no objeto UE antes de trocar

@@ -8,7 +8,8 @@ class Torre:
         propagation_model,
         torres_adjacentes,
         limiares_ho,
-        limite_user
+        limite_user,
+        limites_globais
     ):
         self.id_torre = id_torre
         self.posicao = posicao
@@ -17,6 +18,7 @@ class Torre:
         self.torres_adjacentes = torres_adjacentes
         self.ues_conectados = set()
         self.limite_user = limite_user
+        self.limite_critico = limites_globais
 
         # ---------------- LIMIARES DE HANDOVER ----------------
         self.limiar_A1 = limiares_ho["A1"]
@@ -40,3 +42,24 @@ class Torre:
 
     def desconectar_ue(self, ue_id):
         self.ues_conectados.discard(ue_id)
+    
+    def obter_raio_por_rsrp(self, limiar_rsrp_dbm):
+        """Retorna a distância exata baseada no modelo de propagação."""
+        return self.propagation_model.calcular_distancia_por_rsrp(limiar_rsrp_dbm)
+
+    def obter_raio_alcance(self):
+        """Borda externa baseada no limiar de conexão mínima (A5_2)."""
+        return self.obter_raio_por_rsrp(self.limiar_A5_2)
+
+    def obter_raio_histerese(self):
+        """
+        Borda de referência para a Histerese. 
+        Representa o ponto onde o sinal da servidora cai o suficiente 
+        para que uma vizinha com margem A3 possa iniciar o processo.
+        """
+        # Usamos o limiar A2 (sinal ficando ruim) como a fronteira visual da histerese
+        return self.obter_raio_por_rsrp(self.limiar_A2)
+
+    def obter_raio_limite_critico(self):
+        """Usa o valor unificado do config."""
+        return self.obter_raio_por_rsrp(self.limite_critico)

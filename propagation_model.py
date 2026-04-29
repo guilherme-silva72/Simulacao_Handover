@@ -154,6 +154,26 @@ class OkumuraHataModel:
         rsrp_dbm = self._potencia_tx_dbm - path_loss
         
         return rsrp_dbm
+    
+    def calcular_distancia_por_rsrp(self, rsrp_alvo_dbm: float) -> float:
+        """
+        Inverte o modelo Okumura-Hata para encontrar a distância (em metros)
+        onde um determinado RSRP é atingido.
+        """
+        # 1. Encontra o Path Loss necessário para atingir o RSRP alvo
+        # RSRP = Ptx - PL -> PL = Ptx - RSRP
+        pl_alvo = self._potencia_tx_dbm - rsrp_alvo_dbm
+
+        # 2. Calcula os fatores A e B (mesma lógica do calcular_path_loss)
+        A = 69.55 + 26.16 * np.log10(self._f) - 13.82 * np.log10(self._hb)
+        B = 44.9 - 6.55 * np.log10(self._hb)
+
+        # 3. Isola log10(d_km): pl = A + B*log10(d_km) - a_hm
+        # log10(d_km) = (pl - A + a_hm) / B
+        log10_d_km = (pl_alvo - A + self._a_hm) / B
+        
+        distancia_km = 10 ** log10_d_km
+        return distancia_km * 1000.0  # Converte para metros
 
 # ----------------------------------------------------------------------
 

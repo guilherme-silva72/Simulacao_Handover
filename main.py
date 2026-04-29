@@ -6,21 +6,17 @@ from simulation_gui import SimulationApp
 from torre import Torre
 from usuario import Usuario
 from propagation_model import OkumuraHataModel
-from mobility_model import StraightLineModel
-
+from bounding_box import BoundingBox
 
 def load_config(path="config.json"):
     with open(path) as f:
         return json.load(f)
 
-
 def inicializar_componentes(config):
-    # --- INICIALIZAÇÃO DAS TORRES ---
     torres = []
     cfg_geral = config["config_geral_torres"]
 
     for i, t_cfg in enumerate(config["torres"]):
-        # Mantendo o seu modelo OkumuraHataModel conforme o main original
         prop_model = OkumuraHataModel(
             frequencia_mhz=900.0,
             potencia_tx_dbm=cfg_geral["potencia_tx"],
@@ -35,47 +31,64 @@ def inicializar_componentes(config):
             propagation_model=prop_model,
             torres_adjacentes=t_cfg["torres_adjacentes"],
             limiares_ho=t_cfg["limiares_ho"],
-            limite_user=t_cfg.get("limite_user")
+            limite_user=t_cfg.get("limite_user"),
+            limites_globais=cfg_geral["limiar_critico_conexao"]
         )
         torres.append(torre)
 
-    # --- INICIALIZAÇÃO DE MÚLTIPLOS USUÁRIOS ---
-    lista_usuarios = []
-    
-    # Itera sobre a lista "usuarios" do novo config.json
-    for u_cfg in config["usuarios"]:
-        # Converte a trajetória do JSON (lista de listas) para tupla de tuplas
-        trajetoria_ue = tuple(map(tuple, u_cfg["trajetoria"]))
+    return torres
 
+def criar_usuarios(n_usuarios, config, torres, bbox):
+    usuarios = []
+    trajetoria_json = config["usuarios"][0]["trajetoria"]
+    trajetoria_ue = tuple(map(tuple, trajetoria_json))
+
+    for i in range(n_usuarios): 
         ue = Usuario(
-            id_usuario=u_cfg["id"],
-            posicao_inicial=tuple(u_cfg["posicao_inicial"]),
+            id_usuario=i + 1,
+            posicao_inicial=tuple(config["usuarios"][0]["posicao_inicial"]),
+            velocidade=config["usuarios"][0]["velocidade"],
             trajetoria=trajetoria_ue,
-            velocidade=u_cfg["velocidade"]
+            torre=torres,
+            limite_critico=config["config_geral_torres"]["limiar_critico_conexao"],
+            bbox=bbox,
         )
-        
-        # Define a conexão inicial baseada no JSON
-        ue.conectar_a(u_cfg["ligado_a_celula_inicial"])
-        lista_usuarios.append(ue)
+        ue.conectar_a(0) 
+        usuarios.append(ue)
+    return usuarios
 
-    # O controlador gerencia a lógica para todas as torres
-    controller = HandoverController(torres)
+def rodar_simulacao_pura(engine, duracao_maxima):
+    """Executa a simulação apenas para coleta de dados no console."""
+    while engine.tempo < duracao_maxima:
+        engine.step(foco_id=1)
 
-    return torres, lista_usuarios, controller
-
+def definir_limites(torres):
+    return BoundingBox(torres)
 
 def main():
     config = load_config()
     delta_t = config["simulacao_execucao"]["DELTA_T_SEGUNDOS"]
+    duracao_total = config["simulacao_execucao"]["DURACAO_TOTAL_SEGUNDOS"]
 
-    torres, lista_usuarios, controller = inicializar_componentes(config)
+    # Inversão da lógica: Agora 's' ativa a interface visual (Tseste)
+    escolha = input("Deseja iniciar o modo de teste visual (GUI)? (s/n): ").strip().lower()
 
-    engine = SimulationEngine(lista_usuarios, torres, controller, delta_t)
+    torres = inicializar_componentes(config)
+    bbox = definir_limites(torres)
+    lista_usuarios = criar_usuarios(50, config, torres, bbox)
+    
+    controller = HandoverController(torres)
+    engine = SimulationEngine(lista_usuarios, torres, controller, delta_t, bbox)
 
-    root = tk.Tk()
-    app = SimulationApp(root, engine, config)
-    root.mainloop()
-
+    if escolha == 's':
+        # Ativa a interface gráfica para validação visual
+        root = tk.Tk()
+        app = SimulationApp(root, engine, config)
+        root.mainloop()
+    else:
+        # Executa apenas o processamento numérico (Monte Carlo)
+        engine.debug_mode = False
+        rodar_simulacao_pura(engine, duracao_total)
 
 if __name__ == "__main__":
     main()

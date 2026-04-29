@@ -7,24 +7,34 @@ class HandoverController:
         self.torres = {t.id_torre: t for t in torres}
 
         self.ttt = {
-            "A3": 0.01,
+            "A3": 0.0,
             "A5": 0.16
         }
 
         self.timers = {}
         self.estados_eventos = {}
 
-        # thresholds hardcoded do A5
-        self.A5_SERV_THRESHOLD = -100
-        self.A5_NEIGH_THRESHOLD = -90
+        # Limiares agora inicializados via config
+        self.LIMIAR_CRITICO = -110.0
+        self.LIMIAR_RECONEXAO = -100.0
+        self.A5_SERV_THRESHOLD = -100.0
+        self.A5_NEIGH_THRESHOLD = -90.0
+        
         self.load_config("config.json")
     
     def load_config(self, config_path):
         with open(config_path) as f:
             config = json.load(f)
         
-        self.ttt["A3"] = config["config_geral_torres"]["ttt_padrao_segundos"]
-        self.tempo_critico_ping_pong = config["config_geral_torres"]["tempo_critico_ping_pong_segundos"]
+        conf_geral = config["config_geral_torres"]
+        self.ttt["A3"] = conf_geral["ttt_padrao_segundos"]
+        self.tempo_critico_ping_pong = conf_geral["tempo_critico_ping_pong_segundos"]
+        
+        # Sincronização dos novos limiares globais
+        self.LIMIAR_CRITICO = conf_geral.get("limiar_critico_conexao", -110.0)
+        self.LIMIAR_RECONEXAO = self.LIMIAR_CRITICO
+        # Opcional: ajustar A5 para seguir o crítico se desejar
+        self.A5_SERV_THRESHOLD = self.LIMIAR_RECONEXAO 
 
     def processar_relatorio(self, report, delta_t, dados_handover, engine):
 
@@ -41,7 +51,7 @@ class HandoverController:
         if resultado:
             return resultado
 
-        resultado = self._processar_desconexao(report, ue_id, serv_rsrp, ev_inst,dados_handover)
+        resultado = self._processar_desconexao(report, ue_id, serv_rsrp, ev_inst, dados_handover)
         if resultado:
             return resultado
 
@@ -114,15 +124,15 @@ class HandoverController:
 
 
     def _processar_reconexao(self, report, engine, ev_inst):
-
         ue_id = report.ue_id
         serving_id = report.serving_cell_id
         serv_rsrp = report.rsrp_serv
 
-        if serving_id is None or serv_rsrp < -105:
-
+        # MUDANÇA CRUCIAL: Só tenta reconectar se estiver DESCONECTADO (None)
+        # Isso impede que o UE mude de torre via 'reconexão' enquanto ainda tem sinal da servidora,
+        # forçando-o a esperar o TTT do Handover ou a queda real (RLF).
+        if serving_id is None: 
             if report.rsrp_vizinhas:
-
                 vizinhas_ordenadas = sorted(
                     report.rsrp_vizinhas.items(),
                     key=lambda x: x[1],
@@ -130,39 +140,28 @@ class HandoverController:
                 )
 
                 for tid, rsrp in vizinhas_ordenadas:
-
-                    if rsrp > -95:
-
+                    # Usa o mesmo limite crítico para permitir a volta do sinal
+                    if rsrp > self.LIMIAR_RECONEXAO:
                         torre_alvo = self.torres[tid]
-
                         if not engine.checar_limite_users(torre_alvo):
-
                             if not self.estados_eventos[ue_id]["conectado"]:
                                 ev_inst.append("Reconexão")
                                 self.estados_eventos[ue_id]["conectado"] = True
-                                self.estados_eventos[ue_id]["A3_Bloqueado_Persistente"] = False
-
                             return tid, ["Conectado"], ev_inst
-
-                        else:
-
-                            if "Tentativa_Conexao_Bloqueada" not in ev_inst:
-                                ev_inst.append("Tentativa_Conexao_Bloqueada")
-
         return None
 
 
     def _processar_desconexao(self, report, ue_id, serv_rsrp, ev_inst, dados_handover):
         serving_id = report.serving_cell_id
 
-        if serving_id is not None and serv_rsrp < -105:
+        # MUDANÇA CHAVE: Agora usa LIMIAR_CRITICO (-110) para evitar o bug de HO cancelado
+        if serving_id is not None and serv_rsrp < self.LIMIAR_CRITICO:
             if self.estados_eventos[ue_id]["conectado"]:
-                ev_inst.append("Desconexão")
+                ev_inst.append("Radio Link Failure (RLF)")
                 self.estados_eventos[ue_id]["conectado"] = False
 
-                if self.estados_eventos[ue_id]["TTT_A3_Ativo"]:
+                if self.estados_eventos[ue_id]["TTT_A3_Ativo"] and self.ttt["A3"] > 0.0:
                     self.estados_eventos[ue_id]["TTT_A3_Ativo"] = False
-                    # Se o UE desconectou durante o TTT, isso é uma queda de chamada (RLF)
                     dados_handover.quedas_ttt += 1 
 
             self._reset_timers(ue_id)
@@ -196,13 +195,6 @@ class HandoverController:
         cond_a2 = serv_rsrp < serving_torre.limiar_A2
         self._check_event(ue_id, "A2", cond_a2, ev_cont, ev_inst)
 
-        #for tid, rsrp in vizinhas.items():
-
-        #    torre = self.torres[tid]
-
-        #    cond_a4 = rsrp > torre.limiar_A4
-        #    self._check_event(ue_id, "A4", cond_a4, ev_cont, ev_inst)
-
 
     def _processar_evento_A3(
         self,
@@ -228,23 +220,22 @@ class HandoverController:
 
         best_id, best_rsrp = vizinhas_ordenadas[0]
 
-        cond_a3 = best_rsrp > serv_rsrp + serving_torre.margem_A3
+        cond_a3 = (
+            self.estados_eventos[ue_id]["A2"]
+            and best_rsrp > serv_rsrp + serving_torre.margem_A3
+        )
 
         if not cond_a3:
             self.estados_eventos[ue_id]["A3_Bloqueado_Persistente"] = False
 
         if cond_a3 and not self.estados_eventos[ue_id]["TTT_A3_Ativo"]:
-            ev_inst.append("TTT_A3_Iniciado")
-            self.estados_eventos[ue_id]["TTT_A3_Ativo"] = True
+            if self.ttt["A3"] > 0.0:
+                ev_inst.append("TTT_A3_Iniciado")
+                self.estados_eventos[ue_id]["TTT_A3_Ativo"] = True
 
         elif not cond_a3:
-            # CORREÇÃO DO BUG:
-            # Se o cronômetro estava rodando e a condição caiu, 
-            # significa que a vizinha não é mais boa o suficiente.
-            if self.estados_eventos[ue_id]["TTT_A3_Ativo"]:
+            if self.estados_eventos[ue_id]["TTT_A3_Ativo"] and self.ttt["A3"] > 0.0:
                 dados_handover.falhas_ttt += 1
-
-        elif not cond_a3:
             self.estados_eventos[ue_id]["TTT_A3_Ativo"] = False
 
         resultado = self._handle_ttt(
