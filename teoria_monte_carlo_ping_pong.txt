@@ -1,0 +1,53 @@
+A reta L que da os pontos de escolha da UE possui 2000 m, mas no modelo discreto metro a metro isso significa 2001 pontos possiveis, indo de 0 ate 2000. Na configuracao considerada aqui, a histerese A3 e 1 dB e o TTT padrao e 0.32 s. Como a velocidade da UE e 20 m/s, esse TTT adiciona um atraso espacial de 20 * 0.32 = 6.4 m.
+
+Com histerese diferente de zero, o handover deixa de estar centrado no meio geometrico. A calculadora encontra primeiro a faixa de histerese e, depois, soma o atraso espacial do TTT. Nesse caso, a faixa de histerese fica entre 982.9613970226 m e 1017.0386029774 m. Aplicando o TTT, o handover de volta para a torre da esquerda passa a acontecer em 976.5613970226 m, e o handover de ida para a torre da direita passa a acontecer em 1023.4386029774 m.
+
+Isso cria uma separacao entre os dois HOs direcionais de:
+
+1023.4386029774 - 976.5613970226 = 46.8772059547 m
+
+Como o tempo critico de ping-pong e 5 s, a distancia maxima que a UE pode percorrer nesse intervalo e:
+
+D = v * T = 20 * 5 = 100 m
+
+Assim, a folga util para ping-pong fica:
+
+Dutil = 100 - 46.8772059547 = 53.1227940453 m
+
+Como essa folga ainda e positiva, o ping-pong continua sendo possivel.
+
+Na malha discreta, isso gera as seguintes faixas uteis para o primeiro ponto:
+
+no lado esquerdo, de 924 ate 976
+
+no lado direito, de 1024 ate 1076
+
+Cada lado tem 53 pontos, totalizando 106 pontos uteis para o primeiro sorteio. Portanto:
+
+P1 = 106 / 2001
+
+Depois disso, para que o ping-pong realmente aconteca, e preciso que ja tenha ocorrido um primeiro handover. Para um primeiro ponto na direita, o ponto anterior precisa estar em 0..1023, o que da 1024 possibilidades. Para um primeiro ponto na esquerda, o ponto anterior precisa estar em 977..2000, tambem com 1024 possibilidades. Isso gera um fator medio de:
+
+Porigem = 1024 / 2001
+
+A probabilidade do segundo ponto depende de quao longe o primeiro ponto caiu do HO correspondente. Se o primeiro ponto estiver logo depois de 1023.4386 m, existem 53 pontos validos no outro lado para fechar o ping-pong. Se estiver no extremo da faixa util, existe apenas 1. Fazendo a media discreta:
+
+(53 + 52 + ... + 1) / 53 = 27
+
+Logo, a probabilidade media do segundo ponto cair na faixa de retorno e:
+
+Pmedio = 27 / 2001
+
+Com isso, a probabilidade total no modelo linear discreto fica:
+
+Ptotal = P1 * Porigem * Pmedio
+
+Ptotal = (106 / 2001) * (1024 / 2001) * (27 / 2001)
+
+Ptotal = 0.0003671008
+
+ou seja:
+
+Ptotal = 0.03671008%
+
+Isso significa cerca de 36.71 ping-pongs esperados em 100000 rodadas, ou cerca de 367.10 em 1000000 rodadas.

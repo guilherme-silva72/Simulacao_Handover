@@ -1,5 +1,3 @@
-# ...existing code...
-import numpy as np
 import math
 
 # Você pode usar esta classe como a base genérica ou simplesmente
@@ -33,6 +31,7 @@ class OkumuraHataModel:
 
         # Parâmetro de correção para a altura da antena do móvel (a(hm))
         self._a_hm = self._calcular_a_hm()
+        self._atualizar_constantes_modelo()
 
         if self._hb < 30 or self._hb > 200:
             print(f"Atenção: Altura da Torre (hb={self._hb}m) fora do range 30-200m.")
@@ -49,8 +48,8 @@ class OkumuraHataModel:
     @f.setter
     def f(self, v: float):
         self._f = float(v)
-        # Recalcula a(hm) se a frequência mudar
         self._a_hm = self._calcular_a_hm()
+        self._atualizar_constantes_modelo()
 
     @property
     def potencia_tx_dbm(self) -> float:
@@ -67,6 +66,7 @@ class OkumuraHataModel:
     @hb.setter
     def hb(self, v: float):
         self._hb = float(v)
+        self._atualizar_constantes_modelo()
 
     @property
     def hm(self) -> float:
@@ -75,8 +75,8 @@ class OkumuraHataModel:
     @hm.setter
     def hm(self, v: float):
         self._hm = float(v)
-        # Recalcula a(hm) se a altura do UE mudar
         self._a_hm = self._calcular_a_hm()
+        self._atualizar_constantes_modelo()
 
     @property
     def a_hm(self) -> float:
@@ -91,11 +91,16 @@ class OkumuraHataModel:
         """
         # a(hm) = (1.1 * log10(f) - 0.7) * hm - (1.56 * log10(f) - 0.8)
         
-        # log10(f)
-        log_f = np.log10(self._f)
+        log_f = math.log10(self._f)
         
         a_hm = (1.1 * log_f - 0.7) * self._hm - (1.56 * log_f - 0.8)
         return a_hm
+
+    def _atualizar_constantes_modelo(self):
+        log_f = math.log10(self._f)
+        log_hb = math.log10(self._hb)
+        self._coef_a = 69.55 + 26.16 * log_f - 13.82 * log_hb
+        self._coef_b = 44.9 - 6.55 * log_hb
 
 
     def calcular_path_loss(self, distancia_km: float) -> float:
@@ -117,15 +122,8 @@ class OkumuraHataModel:
              # O modelo é mais preciso para distâncias entre 1km e 20km
              pass
 
-        # 1. Cálculo do Fator A
-        A = 69.55 + 26.16 * np.log10(self._f) - 13.82 * np.log10(self._hb)
-
-        # 2. Cálculo do Fator B
-        B = 44.9 - 6.55 * np.log10(self._hb)
-
-        # 3. Cálculo da Perda de Percurso (PL)
         # PL = A + B * log10(d) - a(hm)
-        path_loss_db = A + B * np.log10(distancia_km) - self._a_hm
+        path_loss_db = self._coef_a + self._coef_b * math.log10(distancia_km) - self._a_hm
         
         return path_loss_db
 
@@ -164,13 +162,9 @@ class OkumuraHataModel:
         # RSRP = Ptx - PL -> PL = Ptx - RSRP
         pl_alvo = self._potencia_tx_dbm - rsrp_alvo_dbm
 
-        # 2. Calcula os fatores A e B (mesma lógica do calcular_path_loss)
-        A = 69.55 + 26.16 * np.log10(self._f) - 13.82 * np.log10(self._hb)
-        B = 44.9 - 6.55 * np.log10(self._hb)
-
         # 3. Isola log10(d_km): pl = A + B*log10(d_km) - a_hm
         # log10(d_km) = (pl - A + a_hm) / B
-        log10_d_km = (pl_alvo - A + self._a_hm) / B
+        log10_d_km = (pl_alvo - self._coef_a + self._a_hm) / self._coef_b
         
         distancia_km = 10 ** log10_d_km
         return distancia_km * 1000.0  # Converte para metros

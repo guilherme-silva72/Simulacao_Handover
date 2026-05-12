@@ -1,10 +1,22 @@
-import json
+from operator import itemgetter
+
+
+class _NoopEvents:
+    __slots__ = ()
+
+    def append(self, _):
+        return None
+
+
+_NOOP_EVENTS = _NoopEvents()
+
 
 class HandoverController:
 
-    def __init__(self, torres):
+    def __init__(self, torres, simulation_config):
 
         self.torres = {t.id_torre: t for t in torres}
+        self.simulation_config = simulation_config
 
         self.ttt = {
             "A3": 0.0,
@@ -19,21 +31,13 @@ class HandoverController:
         self.LIMIAR_RECONEXAO = -100.0
         self.A5_SERV_THRESHOLD = -100.0
         self.A5_NEIGH_THRESHOLD = -90.0
-        
-        self.load_config("config.json")
-    
-    def load_config(self, config_path):
-        with open(config_path) as f:
-            config = json.load(f)
-        
-        conf_geral = config["config_geral_torres"]
-        self.ttt["A3"] = conf_geral["ttt_padrao_segundos"]
-        self.tempo_critico_ping_pong = conf_geral["tempo_critico_ping_pong_segundos"]
-        
-        # Sincronização dos novos limiares globais
-        self.LIMIAR_CRITICO = conf_geral.get("limiar_critico_conexao", -110.0)
+        self._aplicar_configuracao()
+
+    def _aplicar_configuracao(self):
+        runtime = self.simulation_config.runtime
+        self.ttt["A3"] = runtime.ttt_padrao_segundos
+        self.LIMIAR_CRITICO = runtime.limiar_critico_conexao
         self.LIMIAR_RECONEXAO = self.LIMIAR_CRITICO
-        # Opcional: ajustar A5 para seguir o crítico se desejar
         self.A5_SERV_THRESHOLD = self.LIMIAR_RECONEXAO 
 
     def processar_relatorio(self, report, delta_t, dados_handover, engine):
@@ -44,15 +48,19 @@ class HandoverController:
 
         self._init_ue(ue_id)
 
-        ev_cont = []
-        ev_inst = []
+        if getattr(engine, "debug_mode", True):
+            ev_cont = []
+            ev_inst = []
+        else:
+            ev_cont = _NOOP_EVENTS
+            ev_inst = _NOOP_EVENTS
 
         resultado = self._processar_reconexao(report, engine, ev_inst)
-        if resultado:
+        if resultado is not None:
             return resultado
 
         resultado = self._processar_desconexao(report, ue_id, serv_rsrp, ev_inst, dados_handover)
-        if resultado:
+        if resultado is not None:
             return resultado
 
         if serving_id is None:
@@ -83,7 +91,7 @@ class HandoverController:
             dados_handover
         )
 
-        if resultado:
+        if resultado is not None:
             return resultado
 
         resultado = self._processar_evento_A5(
@@ -96,7 +104,7 @@ class HandoverController:
             ev_inst
         )
 
-        if resultado:
+        if resultado is not None:
             return resultado
 
         return None, ev_cont, ev_inst
@@ -110,6 +118,8 @@ class HandoverController:
                 "A1": False,
                 "A2": False,
                 "A3": False,
+                "A3_Histerese": False,
+                "A3_Pos_Histerese": False,
                 "A4": False,
                 "A5": False,
                 "conectado": True,
@@ -126,35 +136,26 @@ class HandoverController:
     def _processar_reconexao(self, report, engine, ev_inst):
         ue_id = report.ue_id
         serving_id = report.serving_cell_id
-        serv_rsrp = report.rsrp_serv
 
-        # MUDANÇA CRUCIAL: Só tenta reconectar se estiver DESCONECTADO (None)
-        # Isso impede que o UE mude de torre via 'reconexão' enquanto ainda tem sinal da servidora,
-        # forçando-o a esperar o TTT do Handover ou a queda real (RLF).
         if serving_id is None: 
             if report.rsrp_vizinhas:
-                vizinhas_ordenadas = sorted(
-                    report.rsrp_vizinhas.items(),
-                    key=lambda x: x[1],
-                    reverse=True
-                )
+                vizinhas_ordenadas = sorted(report.rsrp_vizinhas.items(), key=itemgetter(1), reverse=True)
 
                 for tid, rsrp in vizinhas_ordenadas:
-                    # Usa o mesmo limite crítico para permitir a volta do sinal
                     if rsrp > self.LIMIAR_RECONEXAO:
                         torre_alvo = self.torres[tid]
                         if not engine.checar_limite_users(torre_alvo):
                             if not self.estados_eventos[ue_id]["conectado"]:
                                 ev_inst.append("Reconexão")
                                 self.estados_eventos[ue_id]["conectado"] = True
-                            return tid, ["Conectado"], ev_inst
+                            ev_cont.append("Conectado")
+                            return tid, ev_cont, ev_inst
         return None
 
 
     def _processar_desconexao(self, report, ue_id, serv_rsrp, ev_inst, dados_handover):
         serving_id = report.serving_cell_id
 
-        # MUDANÇA CHAVE: Agora usa LIMIAR_CRITICO (-110) para evitar o bug de HO cancelado
         if serving_id is not None and serv_rsrp < self.LIMIAR_CRITICO:
             if self.estados_eventos[ue_id]["conectado"]:
                 ev_inst.append("Radio Link Failure (RLF)")
@@ -212,18 +213,20 @@ class HandoverController:
         if not vizinhas:
             return None
 
-        vizinhas_ordenadas = sorted(
-            vizinhas.items(),
-            key=lambda x: x[1],
-            reverse=True
+        best_id, best_rsrp = max(vizinhas.items(), key=itemgetter(1))
+        cond_a3_melhor_sem_margem = (
+            self.estados_eventos[ue_id]["A2"]
+            and best_rsrp > serv_rsrp
+            and best_rsrp <= serv_rsrp + serving_torre.margem_A3
         )
-
-        best_id, best_rsrp = vizinhas_ordenadas[0]
 
         cond_a3 = (
             self.estados_eventos[ue_id]["A2"]
             and best_rsrp > serv_rsrp + serving_torre.margem_A3
         )
+
+        self._check_event(ue_id, "A3_Histerese", cond_a3_melhor_sem_margem, ev_cont, ev_inst)
+        self._check_event(ue_id, "A3_Pos_Histerese", cond_a3, ev_cont, ev_inst)
 
         if not cond_a3:
             self.estados_eventos[ue_id]["A3_Bloqueado_Persistente"] = False
@@ -248,8 +251,9 @@ class HandoverController:
             ev_inst
         )
 
-        if resultado:
+        if resultado is not None:
 
+            vizinhas_ordenadas = sorted(vizinhas.items(), key=itemgetter(1), reverse=True)
             for tid, rsrp in vizinhas_ordenadas:
 
                 if rsrp > serv_rsrp + serving_torre.margem_A3:
@@ -288,13 +292,7 @@ class HandoverController:
         if not vizinhas:
             return None
 
-        vizinhas_ordenadas = sorted(
-            vizinhas.items(),
-            key=lambda x: x[1],
-            reverse=True
-        )
-
-        best_id, best_rsrp = vizinhas_ordenadas[0]
+        best_id, best_rsrp = max(vizinhas.items(), key=itemgetter(1))
 
         cond_a5 = (
             serv_rsrp < self.A5_SERV_THRESHOLD
@@ -311,7 +309,7 @@ class HandoverController:
             ev_inst
         )
 
-        if resultado:
+        if resultado is not None:
 
             torre_alvo = self.torres[best_id]
 

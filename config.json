@@ -1,26 +1,81 @@
 {
   "config_geral_torres": {
-    "potencia_tx": 40,
-    "ttt_padrao_segundos": 0.1,
-    "tempo_critico_ping_pong_segundos": 10.0,
+    "potencia_tx": 16,
+    "ttt_padrao_segundos": 0.32,
+    "tempo_critico_ping_pong_segundos": 5.0,
     "limiar_critico_conexao": -100.0,
-    "world_size": [7000, 15000],
-    "window_size": [800, 600]
-
-
+    "world_size": [
+      7000,
+      15000
+    ],
+    "window_size": [
+      800,
+      600
+    ]
   },
-
   "torres": [
-    { "posicao": [5000, 5000], "torres_adjacentes": [0, 1], "limite_user": 10000, "limiares_ho": { "A1": -80, "A2": -85, "A3_margem": 3, "A4": -95, "A5_1": -100, "A5_2": -90 } },
-    { "posicao": [10000, 5000], "torres_adjacentes": [0, 1], "limite_user": 10000, "limiares_ho": { "A1": -80, "A2": -85, "A3_margem": 3, "A4": -95, "A5_1": -100, "A5_2": -90 } }
+    {
+      "posicao": [
+        500,
+        5000
+      ],
+      "torres_adjacentes": [
+        1,
+        2
+      ],
+      "limite_user": 10000,
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -85,
+        "A3_margem": 1,
+        "A4": -95,
+        "A5_1": -100,
+        "A5_2": -90
+      }
+    },
+    {
+      "posicao": [
+        1500,
+        5000
+      ],
+      "torres_adjacentes": [
+        0,
+        2
+      ],
+      "limite_user": 10000,
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -85,
+        "A3_margem": 1,
+        "A4": -95,
+        "A5_1": -100,
+        "A5_2": -90
+      }
+    }
   ],
-
   "usuarios": [
-    { "id": 1, "posicao_inicial": [5000, 5000], "velocidade": 30.0, "ligado_a_celula_inicial": 0, "trajetoria": [[7200, 5500],[7200, 10000]] }
+    {
+      "id": 1,
+      "posicao_inicial": [
+        500,
+        5000
+      ],
+      "velocidade": 2.0,
+      "ligado_a_celula_inicial": 0,
+      "trajetoria": [
+        [
+          2700,
+          5500
+        ],
+        [
+          2700,
+          10000
+        ]
+      ]
+    }
   ],
-
   "simulacao_execucao": {
-    "DURACAO_TOTAL_SEGUNDOS": 600,
-    "DELTA_T_SEGUNDOS": 0.05
+    "DURACAO_TOTAL_SEGUNDOS": 10000,
+    "DELTA_T_SEGUNDOS": 0.01
   }
 }

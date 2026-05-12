@@ -2,31 +2,26 @@ class Torre:
     def __init__(
         self,
         *,
-        id_torre,
-        posicao,
-        potencia_tx,
+        tower_config,
         propagation_model,
-        torres_adjacentes,
-        limiares_ho,
-        limite_user,
-        limites_globais
+        limite_critico_global,
     ):
-        self.id_torre = id_torre
-        self.posicao = posicao
-        self.potencia_tx = potencia_tx
+        self.id_torre = tower_config.id_torre
+        self.posicao = tower_config.posicao
+        self.potencia_tx = propagation_model.potencia_tx_dbm
         self.propagation_model = propagation_model
-        self.torres_adjacentes = torres_adjacentes
+        self.torres_adjacentes = tower_config.torres_adjacentes
         self.ues_conectados = set()
-        self.limite_user = limite_user
-        self.limite_critico = limites_globais
+        self.limite_user = tower_config.limite_user
+        self.limite_critico = limite_critico_global
 
         # ---------------- LIMIARES DE HANDOVER ----------------
-        self.limiar_A1 = limiares_ho["A1"]
-        self.limiar_A2 = limiares_ho["A2"]
-        self.margem_A3 = limiares_ho["A3_margem"]
-        self.limiar_A4 = limiares_ho["A4"]
-        self.limiar_A5_1 = limiares_ho["A5_1"]
-        self.limiar_A5_2 = limiares_ho["A5_2"]
+        self.limiar_A1 = tower_config.limiares_ho.a1
+        self.limiar_A2 = tower_config.limiares_ho.a2
+        self.margem_A3 = tower_config.limiares_ho.a3_margem
+        self.limiar_A4 = tower_config.limiares_ho.a4
+        self.limiar_A5_1 = tower_config.limiares_ho.a5_1
+        self.limiar_A5_2 = tower_config.limiares_ho.a5_2
 
     # ----------------------------------------------------------
 
@@ -51,14 +46,26 @@ class Torre:
         """Borda externa baseada no limiar de conexão mínima (A5_2)."""
         return self.obter_raio_por_rsrp(self.limiar_A5_2)
 
+    def obter_raio_A1(self):
+        """Raio no qual a servidora ainda está confortavelmente acima de A1."""
+        return self.obter_raio_por_rsrp(self.limiar_A1)
+
+    def obter_raio_A2(self):
+        """Raio a partir do qual o UE passa a procurar sinal melhor."""
+        return self.obter_raio_por_rsrp(self.limiar_A2)
+
+    def obter_raio_A4(self):
+        """Raio correspondente ao limiar A4 da servidora."""
+        return self.obter_raio_por_rsrp(self.limiar_A4)
+
     def obter_raio_histerese(self):
         """
-        Borda de referência para a Histerese. 
-        Representa o ponto onde o sinal da servidora cai o suficiente 
-        para que uma vizinha com margem A3 possa iniciar o processo.
+        Mantido por compatibilidade.
+        A histerese A3 não é um limiar puramente radial da servidora: ela depende
+        da comparação com o sinal das vizinhas. Por isso, usamos A2 apenas como
+        referência visual local.
         """
-        # Usamos o limiar A2 (sinal ficando ruim) como a fronteira visual da histerese
-        return self.obter_raio_por_rsrp(self.limiar_A2)
+        return self.obter_raio_A2()
 
     def obter_raio_limite_critico(self):
         """Usa o valor unificado do config."""

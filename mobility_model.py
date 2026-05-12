@@ -1,7 +1,6 @@
 import numpy as np
 import math
 import random 
-import json
 
 class MobilityModel:
     """
@@ -19,6 +18,7 @@ class MobilityModel:
         self._velocidade = float(velocidade)  # Unidades por delta_t (e.g., metros/segundo)
         # Direção normalizada (vetor unitário)
         self._direcao = np.array([0.0, 0.0])  
+        self.contador_novos_destinos = 0
 
     # --- Propriedades para acesso controlado ---
     @property
@@ -65,6 +65,10 @@ class MobilityModel:
         DEVE ser implementado pelas subclasses.
         """
         raise NotImplementedError("O método 'atualizar_posicao' deve ser implementado pela subclasse.")
+
+    def registrar_novo_destino(self):
+        """Conta quantas vezes o modelo atribuiu um novo destino ao UE."""
+        self.contador_novos_destinos += 1
 
 # ----------------------------------------------------------------------
 
@@ -246,26 +250,7 @@ class RandomWaypointModel(MobilityModel):
         
         self.tempo_pausa_restante = 0.0
         self.waypoint_atual = None
-        
-        # Carrega o config antes de escolher o primeiro waypoint para garantir os limites corretos
-        self.load_config("config.json")
         self._escolher_novo_waypoint()
-
-    def load_config(self, config_path: str):
-        """Carrega parâmetros de mobilidade a partir de um arquivo JSON."""
-        try:
-            with open(config_path, 'r') as f:
-                config = json.load(f)
-                # Tenta buscar world_size (pode ser um int ou uma lista [x, y])
-                world_size = config.get("world_size", self.limite_mapa)
-                
-                if isinstance(world_size, list):
-                    self.limite_mapa = world_size
-                else:
-                    # Se for apenas um número, assume mapa quadrado [size, size]
-                    self.limite_mapa = [float(world_size), float(world_size)]
-        except FileNotFoundError:
-            pass
 
     def _escolher_novo_waypoint(self):
         """Sorteia um novo destino respeitando os limites X e Y, velocidade e tempo de pausa."""
@@ -273,6 +258,7 @@ class RandomWaypointModel(MobilityModel):
         x = random.uniform(0, self.limite_mapa[0])
         y = random.uniform(0, self.limite_mapa[1])
         self.waypoint_atual = np.array([x, y])
+        self.registrar_novo_destino()
         
         # 2. Sorteia nova velocidade para este trajeto
         self.velocidade = random.uniform(self.v_min, self.v_max)
@@ -338,6 +324,12 @@ class SignalGuaranteedRWPModel(MobilityModel):
         self.waypoint_atual = None
         self._escolher_novo_waypoint()
 
+    def _sortear_candidato(self):
+        return (
+            random.uniform(self.bbox.x_min, self.bbox.x_max),
+            random.uniform(self.bbox.y_min, self.bbox.y_max),
+        )
+
     def _tem_sinal(self, x: float, y: float) -> bool:
         """Retorna True se ao menos uma torre cobre (x, y) acima do limiar crítico."""
         return any(
@@ -355,8 +347,7 @@ class SignalGuaranteedRWPModel(MobilityModel):
         #random.seed(42)
 
         for _ in range(self._MAX_TENTATIVAS):
-            x = random.uniform(self.bbox.x_min, self.bbox.x_max)
-            y = random.uniform(self.bbox.y_min, self.bbox.y_max)
+            x, y = self._sortear_candidato()
 
             rsrp_max = max(t.calcular_sinal_recebido((x, y)) for t in self.torres)
 
@@ -366,11 +357,15 @@ class SignalGuaranteedRWPModel(MobilityModel):
 
             if rsrp_max >= self.limite_critico:
                 self.waypoint_atual = np.array([x, y])
+                self.registrar_novo_destino()
                 self.definir_direcao((x, y))
                 return
 
         # Fallback: melhor ponto encontrado (evita loop infinito)
         self.waypoint_atual = melhor_pos
+        
+        self.registrar_novo_destino()
+        melhor_pos = (5501,5000)
         self.definir_direcao(tuple(melhor_pos))
 
     def atualizar_posicao(self, delta_t: float) -> tuple:
@@ -383,5 +378,129 @@ class SignalGuaranteedRWPModel(MobilityModel):
             self._escolher_novo_waypoint()
         else:
             self.posicao = self.posicao + (self.direcao * distancia_total)
+
+        return tuple(self.posicao)
+
+
+class LinearSignalGuaranteedRWPModel(SignalGuaranteedRWPModel):
+    """
+    Variante linear do RWP com garantia de sinal.
+
+    Os waypoints sao sorteados apenas sobre a reta definida pelas duas primeiras
+    torres, limitados ao trecho dessa reta que cruza a BoundingBox disponivel.
+    """
+
+    def __init__(self, posicao_inicial: tuple, velocidade: float,
+                 torres: list, limite_critico: float, bbox):
+        if len(torres) < 2:
+            raise ValueError("O modelo linear requer ao menos duas torres.")
+        self._ponto_reta = np.array(torres[0].posicao, dtype=float)
+        self._vetor_reta = np.array(torres[1].posicao, dtype=float) - self._ponto_reta
+        self._t_min, self._t_max = self._calcular_intervalo_na_bbox(bbox)
+        super().__init__(posicao_inicial, velocidade, torres, limite_critico, bbox)
+
+    def _calcular_intervalo_na_bbox(self, bbox):
+        vx, vy = float(self._vetor_reta[0]), float(self._vetor_reta[1])
+        px, py = float(self._ponto_reta[0]), float(self._ponto_reta[1])
+
+        if abs(vx) < 1e-12 and abs(vy) < 1e-12:
+            raise ValueError("As duas torres usadas para definir a reta nao podem coincidir.")
+
+        limites = []
+        for origem, direcao, minimo, maximo in (
+            (px, vx, bbox.x_min, bbox.x_max),
+            (py, vy, bbox.y_min, bbox.y_max),
+        ):
+            if abs(direcao) < 1e-12:
+                if origem < minimo or origem > maximo:
+                    raise ValueError("A reta entre as torres nao cruza a BoundingBox.")
+                limites.append((-math.inf, math.inf))
+            else:
+                t0 = (minimo - origem) / direcao
+                t1 = (maximo - origem) / direcao
+                limites.append((min(t0, t1), max(t0, t1)))
+
+        t_min = max(limite[0] for limite in limites)
+        t_max = min(limite[1] for limite in limites)
+        if t_min > t_max:
+            raise ValueError("Nao existe trecho valido da reta dentro da BoundingBox.")
+        return t_min, t_max
+
+    def _sortear_candidato(self):
+        t = random.uniform(self._t_min, self._t_max)
+        ponto = self._ponto_reta + (self._vetor_reta * t)
+        return float(ponto[0]), float(ponto[1])
+
+
+class ManualWaypointModel(MobilityModel):
+    """
+    Modelo manual por waypoints.
+
+    O usuário fornece cada destino manualmente. Ao chegar, o modelo entra em
+    espera até receber novas coordenadas válidas dentro da BoundingBox do RWP.
+    """
+
+    def __init__(self, posicao_inicial: tuple, velocidade: float, bbox):
+        super().__init__(posicao_inicial, velocidade)
+        self.bbox = bbox
+        self.waypoint_atual = None
+        self.destinos_pendentes = []
+        self.aguardando_novo_destino = True
+        self.destino_alcancado_neste_passo = False
+
+    def coordenada_valida(self, x: float, y: float) -> bool:
+        return self.bbox.contem(x, y)
+
+    def _ativar_proximo_destino(self) -> bool:
+        if not self.destinos_pendentes:
+            self.waypoint_atual = None
+            self.aguardando_novo_destino = True
+            return False
+
+        x, y = self.destinos_pendentes.pop(0)
+        self.waypoint_atual = np.array([float(x), float(y)], dtype=float)
+        self.definir_direcao((x, y))
+        self.aguardando_novo_destino = False
+        self.destino_alcancado_neste_passo = False
+        self.registrar_novo_destino()
+        return True
+
+    def adicionar_destino(self, x: float, y: float):
+        if not self.coordenada_valida(x, y):
+            raise ValueError("Destino fora da BoundingBox de disponibilidade do RWP.")
+
+        self.destinos_pendentes.append((float(x), float(y)))
+        if self.aguardando_novo_destino or self.waypoint_atual is None:
+            self._ativar_proximo_destino()
+
+    def definir_novo_destino(self, x: float, y: float):
+        self.adicionar_destino(x, y)
+
+    def consumir_evento_destino_alcancado(self) -> bool:
+        chegou = self.destino_alcancado_neste_passo
+        self.destino_alcancado_neste_passo = False
+        return chegou
+
+    def atualizar_posicao(self, delta_t: float) -> tuple:
+        if self.aguardando_novo_destino or self.waypoint_atual is None:
+            return tuple(self.posicao)
+
+        distancia_total = self.velocidade * delta_t
+
+        while distancia_total > 0 and self.waypoint_atual is not None:
+            vetor = self.waypoint_atual - self.posicao
+            distancia_restante = np.linalg.norm(vetor)
+
+            if distancia_restante <= 1e-9 or distancia_total >= distancia_restante:
+                self.posicao = self.waypoint_atual
+                distancia_total -= distancia_restante
+
+                if not self._ativar_proximo_destino():
+                    self.aguardando_novo_destino = True
+                    self.destino_alcancado_neste_passo = True
+                    break
+            else:
+                self.posicao = self.posicao + (self.direcao * distancia_total)
+                distancia_total = 0
 
         return tuple(self.posicao)

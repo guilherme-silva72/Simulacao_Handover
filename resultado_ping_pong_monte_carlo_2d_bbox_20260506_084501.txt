@@ -1,0 +1,19 @@
+Relatorio de validacao Monte Carlo
+
+Configuracao: config_geral_torres
+Execucoes: 10
+Rodadas totais: 100000000
+Handovers totais: 0
+Ping-pongs: 0
+Percentual de ping-pongs por rodada: 0.000000%
+Desvio padrao de ping-pongs: 0.000000
+Rodada 1: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 2: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 3: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 4: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 5: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 6: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 7: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 8: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 9: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%
+Rodada 10: rodadas=10000000, handovers_totais=0, ping_pongs=0, percentual=0.000000%

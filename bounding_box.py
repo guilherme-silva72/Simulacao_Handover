@@ -26,7 +26,7 @@ class BoundingBox:
         cx0, cy0 = float(t0.posicao[0]), float(t0.posicao[1])
         cx1, cy1 = float(t1.posicao[0]), float(t1.posicao[1])
 
-        # Raio = alcance total de cada torre (usa o limiar de alcance máximo)
+        # Raio = área total de cobertura de cada torre (círculo vermelho = limiar crítico de desconexão)
         r0 = t0.obter_raio_limite_critico()
         r1 = t1.obter_raio_limite_critico()
 
