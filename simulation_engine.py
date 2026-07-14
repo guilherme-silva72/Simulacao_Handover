@@ -124,7 +124,11 @@ class SimulationEngine:
 
     def _gerar_resumo_foco(self, todos_usuarios, dados_foco, evento_transicao_foco):
         pos_foco = dados_foco["posicao"]
-        rsrp_foco = {t.id_torre: {"rsrp": t.calcular_sinal_recebido(pos_foco)} for t in self.torres.values()}
+        report = dados_foco["report"]
+        rsrp_foco = dict(report.rsrp_vizinhas)
+        if report.serving_cell_id is not None:
+            rsrp_foco[report.serving_cell_id] = report.rsrp_serv
+        rsrp_foco = {tid: {"rsrp": rsrp} for tid, rsrp in rsrp_foco.items()}
         return {
             "todos_usuarios": todos_usuarios,
             "rsrp_foco": rsrp_foco,

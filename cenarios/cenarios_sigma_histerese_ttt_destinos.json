@@ -1,0 +1,16 @@
+{
+  "cenarios": [
+    {
+      "cenario": "sigma_histerese_ttt_por_destinos",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": [2, 4, 6, 30],
+      "histerese": [true, false],
+      "ttt": [true, false],
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 0.0,
+      "rodadas": 100000,
+      "repeticoes": 1
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+Relatorio simulacao tradicional passo a passo
+
+Configuracao: borda_estatica_sigma_20db
+Execucoes: 1
+Duracao total: 2.000000 s
+Destinos escolhidos: 0
+Passos executados: 200
+Handovers: 1
+Ping-pongs: 0
+Quedas TTT: 1
+Falhas TTT: 0
+Destinos gerados: 0
+Taxa de handovers: 0.500000000 por segundo
+Taxa de ping-pongs: 0.000000000 por segundo
+Parametros: mobilidade=estatico, fading=True, sigma=20.0dB, tau=1.0s, a3=2.0dB, ttt=0.32s, delta_t=0.01s
+Ponto UE: (1017.00, 5000.00), delta_base=0.997733dB, alvo_delta=1.000000dB, offset_borda=1.000000dB
+Rodada 1: destinos=0, passos=200, duracao=2.000000s, handovers=1, ping_pongs=0, quedas_ttt=1, falhas_ttt=0, celula_final=0
+
+Configuracao: borda_estatica_sigma_4db
+Execucoes: 1
+Duracao total: 2.000000 s
+Destinos escolhidos: 0
+Passos executados: 200
+Handovers: 0
+Ping-pongs: 0
+Quedas TTT: 1
+Falhas TTT: 1
+Destinos gerados: 0
+Taxa de handovers: 0.000000000 por segundo
+Taxa de ping-pongs: 0.000000000 por segundo
+Parametros: mobilidade=estatico, fading=True, sigma=4.0dB, tau=1.0s, a3=2.0dB, ttt=0.32s, delta_t=0.01s
+Ponto UE: (1017.00, 5000.00), delta_base=0.997733dB, alvo_delta=1.000000dB, offset_borda=1.000000dB
+Rodada 1: destinos=0, passos=200, duracao=2.000000s, handovers=0, ping_pongs=0, quedas_ttt=1, falhas_ttt=1, celula_final=1

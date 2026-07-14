@@ -1,0 +1,17 @@
+{
+  "cenarios": [
+    {
+      "cenario": "experimento_granularidade_isolado",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": 4,
+      "histerese": true,
+      "ttt": true,
+      "delta_t_s": [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2],
+      "tempo_estabilidade_s": 1.0,
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 1
+    }
+  ]
+}

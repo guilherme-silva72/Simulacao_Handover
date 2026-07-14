@@ -1,0 +1,73 @@
+Relatorio de validacao Monte Carlo
+
+Configuracao: 2d_com_histerese
+Execucoes: 10
+Rodadas totais: 10000000
+Handovers totais: 467994
+Ping-pongs: 151
+Percentual de ping-pongs por rodada: 0.000151%
+Desvio padrao de ping-pongs: 3.478505
+Rodada 1: rodadas=10000000, handovers_totais=46590, ping_pongs=13, percentual=0.000130%
+Rodada 2: rodadas=10000000, handovers_totais=47047, ping_pongs=13, percentual=0.000130%
+Rodada 3: rodadas=10000000, handovers_totais=46552, ping_pongs=18, percentual=0.000180%
+Rodada 4: rodadas=10000000, handovers_totais=47213, ping_pongs=13, percentual=0.000130%
+Rodada 5: rodadas=10000000, handovers_totais=46696, ping_pongs=19, percentual=0.000190%
+Rodada 6: rodadas=10000000, handovers_totais=46726, ping_pongs=18, percentual=0.000180%
+Rodada 7: rodadas=10000000, handovers_totais=46832, ping_pongs=18, percentual=0.000180%
+Rodada 8: rodadas=10000000, handovers_totais=46734, ping_pongs=12, percentual=0.000120%
+Rodada 9: rodadas=10000000, handovers_totais=46939, ping_pongs=9, percentual=0.000090%
+Rodada 10: rodadas=10000000, handovers_totais=46665, ping_pongs=18, percentual=0.000180%
+
+Configuracao: 2d_sem_histerese
+Execucoes: 10
+Rodadas totais: 100000000
+Handovers totais: 5049647
+Ping-pongs: 23299
+Percentual de ping-pongs por rodada: 0.023299%
+Desvio padrao de ping-pongs: 41.781043
+Rodada 1: rodadas=10000000, handovers_totais=503746, ping_pongs=2292, percentual=0.022920%
+Rodada 2: rodadas=10000000, handovers_totais=506237, ping_pongs=2327, percentual=0.023270%
+Rodada 3: rodadas=10000000, handovers_totais=505248, ping_pongs=2372, percentual=0.023720%
+Rodada 4: rodadas=10000000, handovers_totais=504813, ping_pongs=2390, percentual=0.023900%
+Rodada 5: rodadas=10000000, handovers_totais=504506, ping_pongs=2367, percentual=0.023670%
+Rodada 6: rodadas=10000000, handovers_totais=504646, ping_pongs=2265, percentual=0.022650%
+Rodada 7: rodadas=10000000, handovers_totais=504095, ping_pongs=2338, percentual=0.023380%
+Rodada 8: rodadas=10000000, handovers_totais=504554, ping_pongs=2338, percentual=0.023380%
+Rodada 9: rodadas=10000000, handovers_totais=505346, ping_pongs=2274, percentual=0.022740%
+Rodada 10: rodadas=10000000, handovers_totais=506456, ping_pongs=2336, percentual=0.023360%
+
+Configuracao: linear_com_histerese
+Execucoes: 10
+Rodadas totais: 100000000
+Handovers totais: 992555
+Ping-pongs: 4838
+Percentual de ping-pongs por rodada: 0.004838%
+Desvio padrao de ping-pongs: 28.157494
+Rodada 1: rodadas=10000000, handovers_totais=99716, ping_pongs=452, percentual=0.004520%
+Rodada 2: rodadas=10000000, handovers_totais=99038, ping_pongs=508, percentual=0.005080%
+Rodada 3: rodadas=10000000, handovers_totais=99288, ping_pongs=526, percentual=0.005260%
+Rodada 4: rodadas=10000000, handovers_totais=99525, ping_pongs=467, percentual=0.004670%
+Rodada 5: rodadas=10000000, handovers_totais=99123, ping_pongs=508, percentual=0.005080%
+Rodada 6: rodadas=10000000, handovers_totais=99246, ping_pongs=464, percentual=0.004640%
+Rodada 7: rodadas=10000000, handovers_totais=98643, ping_pongs=517, percentual=0.005170%
+Rodada 8: rodadas=10000000, handovers_totais=99233, ping_pongs=463, percentual=0.004630%
+Rodada 9: rodadas=10000000, handovers_totais=99221, ping_pongs=453, percentual=0.004530%
+Rodada 10: rodadas=10000000, handovers_totais=99522, ping_pongs=480, percentual=0.004800%
+
+Configuracao: linear_sem_histerese
+Execucoes: 10
+Rodadas totais: 100000000
+Handovers totais: 5150860
+Ping-pongs: 127571
+Percentual de ping-pongs por rodada: 0.127571%
+Desvio padrao de ping-pongs: 126.474811
+Rodada 1: rodadas=10000000, handovers_totais=515109, ping_pongs=12830, percentual=0.128300%
+Rodada 2: rodadas=10000000, handovers_totais=514301, ping_pongs=12648, percentual=0.126480%
+Rodada 3: rodadas=10000000, handovers_totais=515028, ping_pongs=12948, percentual=0.129480%
+Rodada 4: rodadas=10000000, handovers_totais=515016, ping_pongs=12652, percentual=0.126520%
+Rodada 5: rodadas=10000000, handovers_totais=515526, ping_pongs=12678, percentual=0.126780%
+Rodada 6: rodadas=10000000, handovers_totais=515658, ping_pongs=12858, percentual=0.128580%
+Rodada 7: rodadas=10000000, handovers_totais=515223, ping_pongs=12893, percentual=0.128930%
+Rodada 8: rodadas=10000000, handovers_totais=513925, ping_pongs=12685, percentual=0.126850%
+Rodada 9: rodadas=10000000, handovers_totais=515235, ping_pongs=12812, percentual=0.128120%
+Rodada 10: rodadas=10000000, handovers_totais=515839, ping_pongs=12567, percentual=0.125670%

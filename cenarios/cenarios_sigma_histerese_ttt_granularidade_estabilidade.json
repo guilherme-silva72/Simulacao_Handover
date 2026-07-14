@@ -1,0 +1,30 @@
+{
+  "cenarios": [
+    {
+      "cenario": "sigma_histerese_ttt_dt_0_01_estabilidade",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": [4, 6],
+      "histerese": [true, false],
+      "ttt": [true, false],
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": [1.0, 10.0],
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 1
+    },
+    {
+      "cenario": "sigma_histerese_ttt_dt_0_1_estabilidade",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": [4, 6],
+      "histerese": [true, false],
+      "ttt": [true, false],
+      "delta_t_s": 0.1,
+      "tempo_estabilidade_s": [1.0, 10.0],
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 1
+    }
+  ]
+}

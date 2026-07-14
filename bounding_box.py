@@ -17,11 +17,11 @@ class BoundingBox:
     """
 
     def __init__(self, torres: list):
-        if len(torres) != 2:
-            raise ValueError("BoundingBox requer exatamente 2 torres.")
+        if len(torres) < 2:
+            raise ValueError("BoundingBox requer ao menos 2 torres.")
 
-        self.torres = torres
-        t0, t1 = torres[0], torres[1]
+        self.torres = torres[:2]
+        t0, t1 = self.torres[0], self.torres[1]
 
         cx0, cy0 = float(t0.posicao[0]), float(t0.posicao[1])
         cx1, cy1 = float(t1.posicao[0]), float(t1.posicao[1])

@@ -1,0 +1,5 @@
+cenario,modo_execucao,mobilidade,sigma_db,histerese,ttt,duracao_s,repeticoes,modo_trajetoria,delta_t_s,handovers,ping_pongs,falhas_ttt,taxa_handovers_s,taxa_ping_pongs_s,celula_final,configuracao,rodada,ttt_padrao_segundos,a3_margem_dB,fading_habilitado,fading_sigma_db,fading_tau_s,indice_cenario,handovers_resultado,ping_pongs_resultado,rodadas_resultado,ping_pongs_por_rodada,ping_pongs_por_handover,percentual_ping_pongs_por_rodada,percentual_ping_pongs_por_handover
+temporal_exemplo,temporal,2d_config,4,sim,sim,10.0,1,2d_config,0.01,0,0,0,0.0,0.0,0,temporal_exemplo,1,0.32,2.0,True,4.0,1.0,1,0,0,1000,0.0,0.0,0.0,0.0
+temporal_exemplo,temporal,2d_config,4,nao,sim,10.0,1,2d_config,0.01,0,0,0,0.0,0.0,0,temporal_exemplo,1,0.32,0.0,True,4.0,1.0,2,0,0,1000,0.0,0.0,0.0,0.0
+temporal_exemplo,temporal,2d_config,50,sim,sim,10.0,1,2d_config,0.01,2,1,36,0.2,0.1,0,temporal_exemplo,1,0.32,2.0,True,50.0,1.0,3,2,1,1000,0.001,0.5,0.1,50.0
+temporal_exemplo,temporal,2d_config,50,nao,sim,10.0,1,2d_config,0.01,4,2,36,0.4,0.2,0,temporal_exemplo,1,0.32,0.0,True,50.0,1.0,4,4,2,1000,0.002,0.5,0.2,50.0

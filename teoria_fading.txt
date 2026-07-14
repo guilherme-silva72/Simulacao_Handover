@@ -1,0 +1,255 @@
+Teoria do fading usado no simulador
+
+Parametros:
+sigma: desvio padrao do fading em dB.
+tau: tempo de correlacao do fading.
+delta_t: intervalo entre medicoes.
+margem_A3: vantagem exigida para disparar A3.
+ttt: tempo minimo em que A3 precisa continuar ativo.
+Tcritico: janela maxima para considerar ping-pong.
+v: velocidade da UE.
+
+1. Ideia central
+
+Sem fading, o sinal em um ponto e deterministico:
+RSRP_medido = RSRP_base
+
+Assim, um ponto esta ou nao esta depois da fronteira de A3. O calculo era uma
+contagem de areas: pontos validos / pontos totais.
+
+Com fading, o sinal medido oscila:
+RSRP_medido = RSRP_base + F
+
+F e uma variacao em dB. Se F = +3 dB, a medicao ficou 3 dB acima do sinal medio.
+Se F = -2 dB, ficou 2 dB abaixo. Agora o mesmo ponto pode gerar A3 em uma
+medicao e nao gerar em outra. Por isso, cada ponto passa a ter uma chance:
+P_A3(p). Depois do TTT, essa chance vira P_HO(p).
+
+2. Ruido gaussiano e suavizacao temporal
+
+O fading basico e gaussiano:
+F ~ Normal(0, sigma)
+
+Media zero significa que o fading nao favorece permanentemente nenhuma torre.
+Sigma define o tamanho tipico da oscilacao. Nao ha limite fixo: com sigma = 4 dB,
+valores entre cerca de -8 dB e +8 dB sao comuns, mas valores mais extremos ainda
+sao possiveis.
+
+Cada link UE-torre tem seu proprio fading. Assim, origem e destino oscilam
+separadamente.
+
+Se tau = 0, nao ha memoria temporal: a cada medicao o simulador sorteia um F
+novo, sem relacao com o anterior.
+
+Se tau > 0, usa-se um modelo AR(1):
+F_novo = rho * F_anterior + ruido_novo
+
+Ou seja:
+novo fading = parte herdada do fading anterior + parte aleatoria nova
+
+A memoria decai exponencialmente:
+rho = exp(-delta_t / tau)
+
+Rho e a fracao do fading anterior que permanece. Se rho esta perto de 0, o sinal
+muda rapido. Se rho esta perto de 1, o sinal muda devagar.
+
+Para o fading nao acumular variacao sem limite, o ruido novo usa sigma reduzido:
+ruido_novo ~ Normal(0, sigma * sqrt(1 - rho^2))
+
+Formula completa:
+F_novo = rho * F_anterior + Normal(0, sigma * sqrt(1 - rho^2))
+
+Quanto maior rho, maior a parte herdada e menor o ruido novo. Quanto menor rho,
+menor a parte herdada e maior o ruido novo. Assim, o desvio padrao total continua
+sendo sigma.
+
+Isso importa para o TTT: se o fading muda rapido demais, uma medicao favoravel
+pode desaparecer antes da confirmacao. Se o fading tem memoria, a oscilacao pode
+durar o suficiente para confirmar handover.
+
+3. Chance de A3 em um ponto
+
+Para handover origem -> destino:
+delta_base = RSRP_destino_base - RSRP_origem_base
+
+Sem fading:
+delta_base > margem_A3
+
+Com fading:
+delta_base + F_destino - F_origem > margem_A3
+
+Reorganizando:
+F_destino - F_origem > margem_A3 - delta_base
+
+Defina:
+D = F_destino - F_origem
+
+Como os dois fadings sao gaussianos independentes, D tambem e gaussiano, com
+desvio:
+sqrt(2) * sigma
+
+Entao a chance de A3 no ponto e:
+P_A3 = 1 - Phi((margem_A3 - delta_base) / (sqrt(2) * sigma))
+
+Phi e a CDF da normal padrao. Ela da a chance de ficar abaixo de um valor. Usa-se
+1 - Phi porque queremos a chance de D ficar acima do limite.
+
+Sem TTT:
+P_HO = P_A3
+
+Com TTT:
+N_efetivo = max(1, ttt / max(delta_t, tau))
+P_HO ~= P_A3 ^ N_efetivo
+
+N_efetivo agora e continuo, sem arredondamento para cima. Assim, aumentar um
+pouco o TTT reduz a probabilidade de forma suave, sem saltos bruscos. Tau
+pequeno aumenta N_efetivo e faz o TTT filtrar mais eventos. Tau grande diminui
+N_efetivo e permite que uma oscilacao favoravel dure ate a confirmacao.
+
+4. Ping-pong como soma de pesos
+
+Sem fading, um ponto ou par valido contava 1; um invalido contava 0. Com fading,
+o calculo vira uma soma de pesos.
+
+Ping-pong depende de dois pontos:
+p1: ponto do handover de ida.
+p2: ponto do handover de volta.
+
+Primeiro, o par precisa caber na janela critica:
+distancia(p1, p2) <= v * Tcritico
+
+Com os parametros atuais:
+v * Tcritico = 20 * 5 = 100 m
+
+Se o par esta longe demais:
+peso_ping_pong = 0
+
+Se o par esta dentro da janela, calcula-se:
+P_HO_ida(p1): chance de handover de ida em p1.
+P_HO_volta(p2): chance de handover de volta em p2.
+
+O peso do par e:
+peso_ping_pong(p1, p2) = P_HO_ida(p1) * P_HO_volta(p2)
+
+Esse peso e a probabilidade daquele par especifico gerar ping-pong. Exemplo:
+P_HO_ida(p1) = 0.6
+P_HO_volta(p2) = 0.4
+peso_ping_pong = 0.6 * 0.4 = 0.24
+
+Ou seja, se esse par fosse testado muitas vezes, geraria ping-pong em cerca de
+24% delas.
+
+O simulador sorteia muitos pares. A probabilidade total e o peso medio:
+Ptotal = soma(peso_ping_pong de todos os pares sorteados) / numero_de_pares
+
+Depois:
+ping_pongs_esperados = Nrodadas * Ptotal
+
+Resumo da mudanca:
+sem fading: contar areas validas.
+com fading: somar pesos de probabilidade.
+
+5. Exemplo pontual no modelo linear
+
+Considere:
+p1 = (1040, 5000)
+p2 = (960, 5000)
+
+A distancia entre eles e 80 m. Como 80 <= 100, o par cabe na janela critica.
+
+Para ida T0 -> T1 em p1:
+delta_base = 2.3517 dB
+margem_A3 = 2 dB
+
+Condicao:
+F_T1 - F_T0 > 2 - 2.3517
+F_T1 - F_T0 > -0.3517 dB
+
+Com sigma = 4 dB e tau = 1 s:
+P_HO_ida(p1) = 0.5248
+
+Para volta T1 -> T0 em p2, pela simetria:
+P_HO_volta(p2) = 0.5248
+
+Peso do par:
+peso_ping_pong = 0.5248 * 0.5248 = 0.2754
+
+Esse par especifico contribui com 0.2754 ping-pong esperado.
+
+6. Calculo dos cenarios com fading
+
+Valores usados: sigma = 4 dB, tau = 1 s, Tcritico = 5 s, v = 20 m/s. Nos
+cenarios com histerese: A3 = 2 dB e TTT = 0.32 s. Nos cenarios sem histerese:
+A3 = 0 dB e TTT = 0 s.
+
+Antes de somar os ping-pongs, o simulador define como o fading e sorteado. Com
+sigma = 4 dB, cada link UE-torre parte de:
+F ~ Normal(0, 4)
+
+Como tau = 1 s e delta_t = 0.01 s:
+rho = exp(-0.01 / 1)
+rho ~= 0.99005
+
+Entao a atualizacao temporal do fading fica:
+F_novo = 0.99005 * F_anterior + ruido_novo
+
+O ruido novo nao usa sigma inteiro. Ele usa:
+sigma_ruido = 4 * sqrt(1 - 0.99005^2)
+sigma_ruido ~= 0.562 dB
+
+Logo:
+ruido_novo ~ Normal(0, 0.562)
+
+Isso significa que quase todo o fading anterior permanece, mas uma pequena parte
+aleatoria nova e somada a cada medicao. Assim, a oscilacao do sinal fica suave e
+continua tendo desvio padrao total igual a 4 dB.
+
+Depois disso, para cada ponto sorteado, calcula-se:
+delta_base = RSRP_destino_base - RSRP_origem_base
+
+E a chance de A3 no ponto:
+P_A3 = 1 - Phi((margem_A3 - delta_base) / (sqrt(2) * sigma))
+
+Se nao houver TTT:
+P_HO = P_A3
+
+Se houver TTT:
+N_efetivo = max(1, ttt / max(delta_t, tau))
+P_HO ~= P_A3 ^ N_efetivo
+
+No caso com tau = 1 s e TTT = 0.32 s:
+N_efetivo = max(1, 0.32 / max(0.01, 1))
+N_efetivo = 1
+
+Por isso, nos cenarios com histerese e TTT deste teste:
+P_HO ~= P_A3
+
+Para cada par de pontos, o simulador calcula:
+peso_ping_pong = P_HO_ida(p1) * P_HO_volta(p2)
+
+Esse peso so entra se:
+distancia(p1, p2) <= v * Tcritico
+
+Por fim:
+Ptotal = soma(peso_ping_pong) / numero_de_pares
+ping_pongs_esperados = Nrodadas * Ptotal
+
+Modelo linear com fading, histerese e TTT:
+Ptotal = 153783.459102 / 100000000
+Ptotal = 0.001537834591 = 0.153783459%
+Em 1000000 de rodadas: 1537.83 ping-pongs esperados.
+
+Modelo linear com fading, sem histerese e sem TTT:
+Ptotal = 290505.748097 / 100000000
+Ptotal = 0.002905057481 = 0.290505748%
+Em 1000000 de rodadas: 2905.06 ping-pongs esperados.
+
+Modelo 2D com fading, histerese e TTT:
+Ptotal = 36101.115122 / 100000000
+Ptotal = 0.000361011151 = 0.036101115%
+Em 1000000 de rodadas: 361.01 ping-pongs esperados.
+
+Modelo 2D com fading, sem histerese e sem TTT:
+Ptotal = 70208.282078 / 100000000
+Ptotal = 0.000702082821 = 0.070208282%
+Em 1000000 de rodadas: 702.08 ping-pongs esperados.

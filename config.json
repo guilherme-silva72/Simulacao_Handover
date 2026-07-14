@@ -13,6 +13,18 @@
       600
     ]
   },
+  "fading": {
+    "habilitado": false,
+    "sigma_db": 0.0,
+    "sigmas_db": [
+      4.0,
+      20.0
+      
+    ],
+    "tempo_correlacao_s": 1.0,
+    "tempo_estabilidade_s": 0.0,
+    "seed": null
+  },
   "torres": [
     {
       "posicao": [
@@ -27,7 +39,7 @@
       "limiares_ho": {
         "A1": -80,
         "A2": -85,
-        "A3_margem": 1,
+        "A3_margem": 2,
         "A4": -95,
         "A5_1": -100,
         "A5_2": -90
@@ -46,7 +58,26 @@
       "limiares_ho": {
         "A1": -80,
         "A2": -85,
-        "A3_margem": 1,
+        "A3_margem": 2,
+        "A4": -95,
+        "A5_1": -100,
+        "A5_2": -90
+      }
+    },
+    {
+      "posicao": [
+        1000,
+        5000
+      ],
+      "torres_adjacentes": [
+        0,
+        1
+      ],
+      "limite_user": 10000,
+      "limiares_ho": {
+        "A1": -80,
+        "A2": -85,
+        "A3_margem": 2,
         "A4": -95,
         "A5_1": -100,
         "A5_2": -90
@@ -60,7 +91,7 @@
         500,
         5000
       ],
-      "velocidade": 2.0,
+      "velocidade": 20.0,
       "ligado_a_celula_inicial": 0,
       "trajetoria": [
         [

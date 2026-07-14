@@ -1,0 +1,17 @@
+{
+  "cenarios": [
+    {
+      "cenario": "experimento_tempo_estabilidade_isolado",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": 4,
+      "histerese": true,
+      "ttt": true,
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": [0.05, 0.1, 0.32, 1.0, 10.0],
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 5
+    }
+  ]
+}

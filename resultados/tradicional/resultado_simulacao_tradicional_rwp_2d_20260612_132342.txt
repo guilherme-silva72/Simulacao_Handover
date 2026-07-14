@@ -1,0 +1,16 @@
+Relatorio simulacao tradicional passo a passo
+
+Configuracao: tradicional_rwp_2d
+Execucoes: 1
+Duracao total: 36691.259998 s
+Destinos escolhidos: 1000
+Passos executados: 3669126
+Handovers: 328
+Ping-pongs: 58
+Quedas TTT: 1098
+Falhas TTT: 5332
+Destinos gerados: 1000
+Taxa de handovers: 0.008939459 por segundo
+Taxa de ping-pongs: 0.001580758 por segundo
+Parametros: mobilidade=rwp_2d, fading=True, sigma=4.0dB, tau=1.0s, a3=2.0dB, ttt=0.32s, delta_t=0.01s
+Rodada 1: destinos=1000, passos=3669126, duracao=36691.259998s, handovers=328, ping_pongs=58, quedas_ttt=1098, falhas_ttt=5332, celula_final=0

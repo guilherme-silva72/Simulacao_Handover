@@ -14,7 +14,7 @@ class MobilityModel:
     """
     def __init__(self, posicao_inicial: tuple, velocidade: float):
         # A posição é armazenada como array de float para cálculos precisos.
-        self._posicao = np.array(posicao_inicial, dtype=float)
+        self._posicao = self.quantizar_ponto(posicao_inicial)
         self._velocidade = float(velocidade)  # Unidades por delta_t (e.g., metros/segundo)
         # Direção normalizada (vetor unitário)
         self._direcao = np.array([0.0, 0.0])  
@@ -27,7 +27,7 @@ class MobilityModel:
 
     @posicao.setter
     def posicao(self, p: tuple):
-        self._posicao = np.array(p, dtype=float)
+        self._posicao = self.quantizar_ponto(p)
 
     @property
     def velocidade(self) -> float:
@@ -58,6 +58,14 @@ class MobilityModel:
             self.direcao = vetor_destino / distancia
         else:
             self.direcao = np.array([0.0, 0.0])
+
+    @staticmethod
+    def quantizar_ponto(ponto):
+        x, y = ponto
+        return np.array([float(round(x)), float(round(y))], dtype=float)
+
+    def definir_posicao_continua(self, ponto):
+        self._posicao = np.array(ponto, dtype=float)
 
     def atualizar_posicao(self, delta_t: float) -> tuple:
         """
@@ -108,7 +116,7 @@ class DriftModel(MobilityModel):
 
         # 3. Nova Posição
         nova_pos_float = self.posicao + vetor_drift + vetor_ruido
-        self.posicao = nova_pos_float
+        self.definir_posicao_continua(nova_pos_float)
         
         return tuple(self.posicao)
 
@@ -158,12 +166,28 @@ class RandomWalkModel(MobilityModel):
 
         if saiu_da_borda:
             # Recalcula a posição após rebater para garantir que está dentro
-            self.posicao += (self.direcao * self.velocidade * delta_t)
+            self.definir_posicao_continua(self.posicao + (self.direcao * self.velocidade * delta_t))
         else:
-            self.posicao = proxima_pos
+            self.definir_posicao_continua(proxima_pos)
 
         return tuple(self.posicao)
     
+
+class StaticModel(MobilityModel):
+    """Modelo em que o UE permanece fixo durante toda a simulacao."""
+
+    def __init__(self, posicao_inicial: tuple, velocidade: float, bbox=None):
+        super().__init__(posicao_inicial, velocidade)
+        self.bbox = bbox
+
+    def coordenada_valida(self, x: float, y: float) -> bool:
+        if self.bbox is None:
+            return True
+        return self.bbox.contem(x, y)
+
+    def atualizar_posicao(self, delta_t: float) -> tuple:
+        return tuple(self.posicao)
+
 
 class StraightLineModel(MobilityModel):
     """
@@ -226,7 +250,9 @@ class StraightLineModel(MobilityModel):
             # Caso 3: O UE se move em direção ao waypoint mas não chega nele
             else:
                 unidade_direcao = vetor_direcao / distancia_ate_destino
-                self.posicao = self.posicao + (unidade_direcao * distancia_restante_no_frame)
+                self.definir_posicao_continua(
+                    self.posicao + (unidade_direcao * distancia_restante_no_frame)
+                )
                 distancia_restante_no_frame = 0
 
         return tuple(self.posicao)
@@ -257,7 +283,7 @@ class RandomWaypointModel(MobilityModel):
         # 1. Sorteia destino usando os índices da lista: 0 para X e 1 para Y
         x = random.uniform(0, self.limite_mapa[0])
         y = random.uniform(0, self.limite_mapa[1])
-        self.waypoint_atual = np.array([x, y])
+        self.waypoint_atual = self.quantizar_ponto((x, y))
         self.registrar_novo_destino()
         
         # 2. Sorteia nova velocidade para este trajeto
@@ -296,7 +322,7 @@ class RandomWaypointModel(MobilityModel):
             
             # Caso 2: Se move em direção ao waypoint mas não chega nele
             else:
-                self.posicao = self.posicao + (self.direcao * distancia_total_frame)
+                self.definir_posicao_continua(self.posicao + (self.direcao * distancia_total_frame))
                 distancia_total_frame = 0
 
         return tuple(self.posicao)
@@ -353,20 +379,19 @@ class SignalGuaranteedRWPModel(MobilityModel):
 
             if rsrp_max > melhor_rsrp:
                 melhor_rsrp = rsrp_max
-                melhor_pos = np.array([x, y])
+                melhor_pos = self.quantizar_ponto((x, y))
 
             if rsrp_max >= self.limite_critico:
-                self.waypoint_atual = np.array([x, y])
+                self.waypoint_atual = self.quantizar_ponto((x, y))
                 self.registrar_novo_destino()
-                self.definir_direcao((x, y))
+                self.definir_direcao(tuple(self.waypoint_atual))
                 return
 
         # Fallback: melhor ponto encontrado (evita loop infinito)
         self.waypoint_atual = melhor_pos
         
         self.registrar_novo_destino()
-        melhor_pos = (5501,5000)
-        self.definir_direcao(tuple(melhor_pos))
+        self.definir_direcao(tuple(self.waypoint_atual))
 
     def atualizar_posicao(self, delta_t: float) -> tuple:
         distancia_total = self.velocidade * delta_t
@@ -377,7 +402,7 @@ class SignalGuaranteedRWPModel(MobilityModel):
             self.posicao = self.waypoint_atual
             self._escolher_novo_waypoint()
         else:
-            self.posicao = self.posicao + (self.direcao * distancia_total)
+            self.definir_posicao_continua(self.posicao + (self.direcao * distancia_total))
 
         return tuple(self.posicao)
 
@@ -429,7 +454,8 @@ class LinearSignalGuaranteedRWPModel(SignalGuaranteedRWPModel):
     def _sortear_candidato(self):
         t = random.uniform(self._t_min, self._t_max)
         ponto = self._ponto_reta + (self._vetor_reta * t)
-        return float(ponto[0]), float(ponto[1])
+        ponto_q = self.quantizar_ponto((float(ponto[0]), float(ponto[1])))
+        return float(ponto_q[0]), float(ponto_q[1])
 
 
 class ManualWaypointModel(MobilityModel):
@@ -458,8 +484,8 @@ class ManualWaypointModel(MobilityModel):
             return False
 
         x, y = self.destinos_pendentes.pop(0)
-        self.waypoint_atual = np.array([float(x), float(y)], dtype=float)
-        self.definir_direcao((x, y))
+        self.waypoint_atual = self.quantizar_ponto((x, y))
+        self.definir_direcao(tuple(self.waypoint_atual))
         self.aguardando_novo_destino = False
         self.destino_alcancado_neste_passo = False
         self.registrar_novo_destino()
@@ -469,7 +495,8 @@ class ManualWaypointModel(MobilityModel):
         if not self.coordenada_valida(x, y):
             raise ValueError("Destino fora da BoundingBox de disponibilidade do RWP.")
 
-        self.destinos_pendentes.append((float(x), float(y)))
+        ponto = self.quantizar_ponto((x, y))
+        self.destinos_pendentes.append((float(ponto[0]), float(ponto[1])))
         if self.aguardando_novo_destino or self.waypoint_atual is None:
             self._ativar_proximo_destino()
 
@@ -500,7 +527,7 @@ class ManualWaypointModel(MobilityModel):
                     self.destino_alcancado_neste_passo = True
                     break
             else:
-                self.posicao = self.posicao + (self.direcao * distancia_total)
+                self.definir_posicao_continua(self.posicao + (self.direcao * distancia_total))
                 distancia_total = 0
 
         return tuple(self.posicao)

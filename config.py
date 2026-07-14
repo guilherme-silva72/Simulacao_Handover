@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from typing import Optional, Tuple
 
@@ -48,11 +48,22 @@ class RuntimeConfig:
 
 
 @dataclass(frozen=True)
+class FadingConfig:
+    habilitado: bool = False
+    sigma_db: float = 0.0
+    sigmas_db: Tuple[float, ...] = tuple()
+    tempo_correlacao_s: float = 0.0
+    tempo_estabilidade_s: float = 0.0
+    seed: Optional[int] = None
+
+
+@dataclass(frozen=True)
 class SimulationConfig:
     runtime: RuntimeConfig
     torres: Tuple[TowerConfig, ...]
     usuarios: Tuple[UserConfig, ...]
     execucao: ExecutionConfig
+    fading: FadingConfig = field(default_factory=FadingConfig)
     nome_cenario: str = "base"
 
     @property
@@ -120,6 +131,23 @@ def _parse_execution(data):
     )
 
 
+def _parse_fading(data):
+    fading = data.get("fading", data.get("config_geral_torres", {}).get("fading", {}))
+    seed = fading.get("seed")
+    sigmas = fading.get(
+        "sigmas_db",
+        fading.get("sigma_db_lista", fading.get("lista_sigma_db", [])),
+    )
+    return FadingConfig(
+        habilitado=bool(fading.get("habilitado", False)),
+        sigma_db=float(fading.get("sigma_db", 0.0)),
+        sigmas_db=tuple(float(sigma) for sigma in sigmas),
+        tempo_correlacao_s=float(fading.get("tempo_correlacao_s", 0.0)),
+        tempo_estabilidade_s=float(fading.get("tempo_estabilidade_s", 0.0)),
+        seed=None if seed is None else int(seed),
+    )
+
+
 def load_project_config(path="config.json") -> ProjectConfig:
     with open(path, encoding="utf-8") as file:
         data = json.load(file)
@@ -129,5 +157,6 @@ def load_project_config(path="config.json") -> ProjectConfig:
         torres=tuple(_parse_tower(i, torre) for i, torre in enumerate(data["torres"])),
         usuarios=tuple(_parse_user(usuario) for usuario in data["usuarios"]),
         execucao=_parse_execution(data),
+        fading=_parse_fading(data),
     )
     return ProjectConfig(simulacao_base=simulacao_base)

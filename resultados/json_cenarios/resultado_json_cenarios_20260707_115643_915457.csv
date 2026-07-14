@@ -1,0 +1,8 @@
+indice_cenario,cenario,sigma_db,fading_sigma_db,fading_tau_s,fading_tempo_estabilidade_s,delta_t_s,seed_execucao,histerese,ttt,a3_margem_dB,ttt_padrao_segundos,rodadas,rodadas_resultado,destinos_gerados,duracao_s,passos_executados,handovers_resultado,ping_pongs_resultado,ping_pongs_por_rodada,ping_pongs_por_handover,percentual_ping_pongs_por_handover,falhas_ttt,quedas_ttt
+1,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.001,12345,True,True,2.0,0.32,1000,1000,1000,37851.152988760135,37851153,2218,1098,1.098,0.4950405770964833,49.50405770964833,168,8
+2,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.005,12345,True,True,2.0,0.32,1000,1000,1000,37853.21499951817,7570643,2191,1096,1.096,0.5002282062984938,50.022820629849384,175,7
+3,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.01,12345,True,True,2.0,0.32,1000,1000,1000,37855.839998725125,3785584,2133,1043,1.043,0.48898265353961556,48.898265353961555,156,14
+4,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.02,12345,True,True,2.0,0.32,1000,1000,1000,37860.67999980722,1893034,2135,1043,1.043,0.4885245901639344,48.85245901639344,172,4
+5,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.05,12345,True,True,2.0,0.32,1000,1000,1000,37877.54999996082,757551,2154,1074,1.074,0.4986072423398329,49.86072423398329,168,9
+6,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.1,12345,True,True,2.0,0.32,1000,1000,1000,37903.599999728925,379036,2153,1066,1.066,0.4951230840687413,49.512308406874126,159,4
+7,experimento_granularidade_isolado,4,4.0,1.0,1.0,0.2,12345,True,True,2.0,0.32,1000,1000,1000,37953.20000000869,189766,2156,1055,1.055,0.4893320964749536,48.93320964749536,106,1

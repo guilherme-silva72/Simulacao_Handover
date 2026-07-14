@@ -55,7 +55,7 @@ class HandoverController:
             ev_cont = _NOOP_EVENTS
             ev_inst = _NOOP_EVENTS
 
-        resultado = self._processar_reconexao(report, engine, ev_inst)
+        resultado = self._processar_reconexao(report, engine, ev_cont, ev_inst)
         if resultado is not None:
             return resultado
 
@@ -133,7 +133,7 @@ class HandoverController:
             }
 
 
-    def _processar_reconexao(self, report, engine, ev_inst):
+    def _processar_reconexao(self, report, engine, ev_cont, ev_inst):
         ue_id = report.ue_id
         serving_id = report.serving_cell_id
 

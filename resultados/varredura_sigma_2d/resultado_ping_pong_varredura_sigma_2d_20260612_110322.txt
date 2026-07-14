@@ -1,0 +1,77 @@
+Relatorio de validacao Monte Carlo
+
+Configuracao: 2d_com_fading_sigma_20db_com_histerese_ttt
+Execucoes: 10
+Rodadas totais: 1000
+Handovers totais: 478.674404
+Ping-pongs: 4.495275
+Percentual de ping-pongs por rodada: 0.449528%
+Desvio padrao de ping-pongs: 0.337647
+Rodada 1: rodadas=100, handovers_totais=51.595653, ping_pongs=0.635616, percentual=0.635616%
+Rodada 2: rodadas=100, handovers_totais=47.483829, ping_pongs=0.219023, percentual=0.219023%
+Rodada 3: rodadas=100, handovers_totais=48.292885, ping_pongs=0.730532, percentual=0.730532%
+Rodada 4: rodadas=100, handovers_totais=48.059920, ping_pongs=0.224434, percentual=0.224434%
+Rodada 5: rodadas=100, handovers_totais=45.595892, ping_pongs=0.365045, percentual=0.365045%
+Rodada 6: rodadas=100, handovers_totais=44.769888, ping_pongs=0.147873, percentual=0.147873%
+Rodada 7: rodadas=100, handovers_totais=47.435943, ping_pongs=1.247375, percentual=1.247375%
+Rodada 8: rodadas=100, handovers_totais=48.316903, ping_pongs=0.329868, percentual=0.329868%
+Rodada 9: rodadas=100, handovers_totais=49.086102, ping_pongs=0.215365, percentual=0.215365%
+Rodada 10: rodadas=100, handovers_totais=48.037390, ping_pongs=0.380144, percentual=0.380144%
+Parametros: modelo=rwp_2d, fading=True, sigma=20.0dB, tau=1.0s, a3=2.0dB, ttt=0.32s
+
+Configuracao: 2d_com_fading_sigma_20db_sem_histerese_ttt
+Execucoes: 10
+Rodadas totais: 1000
+Handovers totais: 501.990934
+Ping-pongs: 5.080915
+Percentual de ping-pongs por rodada: 0.508092%
+Desvio padrao de ping-pongs: 0.380959
+Rodada 1: rodadas=100, handovers_totais=53.977964, ping_pongs=0.717527, percentual=0.717527%
+Rodada 2: rodadas=100, handovers_totais=49.802995, ping_pongs=0.249616, percentual=0.249616%
+Rodada 3: rodadas=100, handovers_totais=50.595969, ping_pongs=0.828971, percentual=0.828971%
+Rodada 4: rodadas=100, handovers_totais=50.362883, ping_pongs=0.251939, percentual=0.251939%
+Rodada 5: rodadas=100, handovers_totais=47.898762, ping_pongs=0.411456, percentual=0.411456%
+Rodada 6: rodadas=100, handovers_totais=47.106175, ping_pongs=0.168149, percentual=0.168149%
+Rodada 7: rodadas=100, handovers_totais=49.920661, ping_pongs=1.407089, percentual=1.407089%
+Rodada 8: rodadas=100, handovers_totais=50.629481, ping_pongs=0.372865, percentual=0.372865%
+Rodada 9: rodadas=100, handovers_totais=51.352582, ping_pongs=0.245141, percentual=0.245141%
+Rodada 10: rodadas=100, handovers_totais=50.343462, ping_pongs=0.428164, percentual=0.428164%
+Parametros: modelo=rwp_2d, fading=True, sigma=20.0dB, tau=1.0s, a3=0.0dB, ttt=0.0s
+
+Configuracao: 2d_com_fading_sigma_4db_com_histerese_ttt
+Execucoes: 10
+Rodadas totais: 1000
+Handovers totais: 481.642348
+Ping-pongs: 0.546551
+Percentual de ping-pongs por rodada: 0.054655%
+Desvio padrao de ping-pongs: 0.071862
+Rodada 1: rodadas=100, handovers_totais=53.761231, ping_pongs=0.191818, percentual=0.191818%
+Rodada 2: rodadas=100, handovers_totais=47.454616, ping_pongs=0.000002, percentual=0.000002%
+Rodada 3: rodadas=100, handovers_totais=49.643288, ping_pongs=0.000972, percentual=0.000972%
+Rodada 4: rodadas=100, handovers_totais=49.797998, ping_pongs=0.137377, percentual=0.137377%
+Rodada 5: rodadas=100, handovers_totais=45.429177, ping_pongs=0.073940, percentual=0.073940%
+Rodada 6: rodadas=100, handovers_totais=42.384303, ping_pongs=0.000027, percentual=0.000027%
+Rodada 7: rodadas=100, handovers_totais=44.270084, ping_pongs=0.121720, percentual=0.121720%
+Rodada 8: rodadas=100, handovers_totais=49.748134, ping_pongs=0.000343, percentual=0.000343%
+Rodada 9: rodadas=100, handovers_totais=48.991821, ping_pongs=0.000402, percentual=0.000402%
+Rodada 10: rodadas=100, handovers_totais=50.161697, ping_pongs=0.019950, percentual=0.019950%
+Parametros: modelo=rwp_2d, fading=True, sigma=4.0dB, tau=1.0s, a3=2.0dB, ttt=0.32s
+
+Configuracao: 2d_com_fading_sigma_4db_sem_histerese_ttt
+Execucoes: 10
+Rodadas totais: 1000
+Handovers totais: 501.611664
+Ping-pongs: 1.043043
+Percentual de ping-pongs por rodada: 0.104304%
+Desvio padrao de ping-pongs: 0.131312
+Rodada 1: rodadas=100, handovers_totais=55.704011, ping_pongs=0.334311, percentual=0.334311%
+Rodada 2: rodadas=100, handovers_totais=49.808585, ping_pongs=0.000010, percentual=0.000010%
+Rodada 3: rodadas=100, handovers_totais=50.503611, ping_pongs=0.003302, percentual=0.003302%
+Rodada 4: rodadas=100, handovers_totais=51.892634, ping_pongs=0.259347, percentual=0.259347%
+Rodada 5: rodadas=100, handovers_totais=48.188874, ping_pongs=0.153815, percentual=0.153815%
+Rodada 6: rodadas=100, handovers_totais=44.835910, ping_pongs=0.000114, percentual=0.000114%
+Rodada 7: rodadas=100, handovers_totais=47.002164, ping_pongs=0.243157, percentual=0.243157%
+Rodada 8: rodadas=100, handovers_totais=51.448553, ping_pongs=0.001197, percentual=0.001197%
+Rodada 9: rodadas=100, handovers_totais=50.302694, ping_pongs=0.001364, percentual=0.001364%
+Rodada 10: rodadas=100, handovers_totais=51.924627, ping_pongs=0.046428, percentual=0.046428%
+Parametros: modelo=rwp_2d, fading=True, sigma=4.0dB, tau=1.0s, a3=0.0dB, ttt=0.0s

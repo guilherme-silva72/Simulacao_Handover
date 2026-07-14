@@ -1,0 +1,2 @@
+modo_trajetoria,duracao_s,delta_t_s,handovers,ping_pongs,falhas_ttt,taxa_handovers_s,taxa_ping_pongs_s,celula_final,configuracao,rodada,ttt_padrao_segundos,a3_margem_dB,fading_habilitado,fading_sigma_db,fading_tau_s
+2d_config,1000.0,0.01,246,106,1627,0.246,0.106,1,temporal_2d_config,1,0.32,2.0,True,4.0,1.0

@@ -1,0 +1,17 @@
+{
+  "cenarios": [
+    {
+      "cenario": "experimento_borda_sigma_isolado",
+      "modo_execucao": "borda_estatica",
+      "sigma_db": [0, 1, 2, 4, 6, 8, 10, 15, 20, 30],
+      "histerese": true,
+      "ttt": true,
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 1.0,
+      "borda_offset_db": 1.0,
+      "duracao_s": 1000,
+      "seed_base": 12345,
+      "repeticoes": 5
+    }
+  ]
+}

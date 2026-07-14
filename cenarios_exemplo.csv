@@ -1,0 +1,2 @@
+cenario,modo_execucao,mobilidade,sigma_db,histerese,ttt,duracao_s,repeticoes
+temporal_exemplo,temporal,2d_config,"[4,50]","[sim,nao]",sim,10,1

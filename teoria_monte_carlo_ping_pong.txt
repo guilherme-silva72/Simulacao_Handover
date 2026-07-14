@@ -1,53 +1,180 @@
-A reta L que da os pontos de escolha da UE possui 2000 m, mas no modelo discreto metro a metro isso significa 2001 pontos possiveis, indo de 0 ate 2000. Na configuracao considerada aqui, a histerese A3 e 1 dB e o TTT padrao e 0.32 s. Como a velocidade da UE e 20 m/s, esse TTT adiciona um atraso espacial de 20 * 0.32 = 6.4 m.
+O jeito mais simples de pensar a teoria do Monte Carlo e o seguinte: em cada rodada, o modelo escolhe uma origem, depois um primeiro ponto, depois um segundo ponto. O ping-pong so acontece se essa sequencia toda fizer sentido. Primeiro, a origem precisa estar de um lado que permita o primeiro handover. Depois, o primeiro ponto precisa ser um ponto em que esse handover ja teria acontecido e ainda exista chance real de retorno. Por fim, o segundo ponto precisa cair numa regiao que feche esse retorno dentro do tempo critico.
 
-Com histerese diferente de zero, o handover deixa de estar centrado no meio geometrico. A calculadora encontra primeiro a faixa de histerese e, depois, soma o atraso espacial do TTT. Nesse caso, a faixa de histerese fica entre 982.9613970226 m e 1017.0386029774 m. Aplicando o TTT, o handover de volta para a torre da esquerda passa a acontecer em 976.5613970226 m, e o handover de ida para a torre da direita passa a acontecer em 1023.4386029774 m.
+Se chamarmos de Nrodadas o numero total de rodadas e de Ptotal a probabilidade de ping-pong em uma rodada, entao a quantidade provavel de ping-pongs e sempre
 
-Isso cria uma separacao entre os dois HOs direcionais de:
+ping_pongs_esperados = Nrodadas * Ptotal
 
-1023.4386029774 - 976.5613970226 = 46.8772059547 m
+Entao o problema inteiro e descobrir Ptotal.
 
-Como o tempo critico de ping-pong e 5 s, a distancia maxima que a UE pode percorrer nesse intervalo e:
+No modelo linear, isso e mais facil de visualizar porque tudo acontece sobre uma unica reta. A area total de escolha deixa de ser uma area de verdade e passa a ser apenas a quantidade de pontos inteiros dessa reta. Se o trecho vai de 0 ate 2000, existem 2001 pontos possiveis.
 
-D = v * T = 20 * 5 = 100 m
+Nesse caso, P1 e a faixa de pontos em que duas coisas sao verdade ao mesmo tempo. A primeira e: o primeiro handover ja aconteceu. A segunda e: ainda da tempo de voltar para o handover contrario dentro de v * T. Como tudo esta numa reta, essas duas condicoes acabam virando pequenas faixas lineares, uma de cada lado do centro. Se chamarmos de |P1| a quantidade total de pontos dessas faixas e de N a quantidade total de pontos da reta, entao
 
-Assim, a folga util para ping-pong fica:
+P1 = |P1| / N
 
-Dutil = 100 - 46.8772059547 = 53.1227940453 m
+Para um ponto p escolhido dentro de P1, o P2 daquele ponto e o conjunto dos pontos do outro lado que ainda estao ao alcance da UE dentro do tempo critico. Se n_validos(p) for a quantidade desses pontos, entao
 
-Como essa folga ainda e positiva, o ping-pong continua sendo possivel.
+P2(p) = n_validos(p) / N
 
-Na malha discreta, isso gera as seguintes faixas uteis para o primeiro ponto:
+Como cada ponto de P1 pode gerar um P2 um pouco diferente, a conta usa a media desses valores:
 
-no lado esquerdo, de 924 ate 976
+P2medio = media de n_validos(p) / N
 
-no lado direito, de 1024 ate 1076
+Ainda falta o fator da origem. A origem da rodada precisa estar do lado correto para que o primeiro handover realmente pudesse ter acontecido antes de chegar ao ponto de P1. Se chamarmos essa probabilidade de Porigem, entao
 
-Cada lado tem 53 pontos, totalizando 106 pontos uteis para o primeiro sorteio. Portanto:
+Ptotal = P1 * Porigem * P2medio
 
-P1 = 106 / 2001
+No modelo linear com A3 = 2 dB e TTT = 0.32 s, a teoria usada no projeto leva a 38 pontos uteis para P1. Logo,
 
-Depois disso, para que o ping-pong realmente aconteca, e preciso que ja tenha ocorrido um primeiro handover. Para um primeiro ponto na direita, o ponto anterior precisa estar em 0..1023, o que da 1024 possibilidades. Para um primeiro ponto na esquerda, o ponto anterior precisa estar em 977..2000, tambem com 1024 possibilidades. Isso gera um fator medio de:
+P1 = 38 / 2001 = 0.0189905047
 
-Porigem = 1024 / 2001
+O fator da origem fica
 
-A probabilidade do segundo ponto depende de quao longe o primeiro ponto caiu do HO correspondente. Se o primeiro ponto estiver logo depois de 1023.4386 m, existem 53 pontos validos no outro lado para fechar o ping-pong. Se estiver no extremo da faixa util, existe apenas 1. Fazendo a media discreta:
+Porigem = 1041 / 2001 = 0.5202398801
 
-(53 + 52 + ... + 1) / 53 = 27
+e a media de pontos validos de retorno fica em 10 pontos, o que da
 
-Logo, a probabilidade media do segundo ponto cair na faixa de retorno e:
+P2medio = 10 / 2001 = 0.0049975012
 
-Pmedio = 27 / 2001
+Assim,
 
-Com isso, a probabilidade total no modelo linear discreto fica:
+Ptotal_linear_com_histerese = (38 / 2001) * (1041 / 2001) * (10 / 2001) = 0.0000493734
 
-Ptotal = P1 * Porigem * Pmedio
+ou seja,
 
-Ptotal = (106 / 2001) * (1024 / 2001) * (27 / 2001)
+Ptotal_linear_com_histerese = 0.00493734%
 
-Ptotal = 0.0003671008
+Portanto, em 1000000 de rodadas, o esperado e aproximadamente 49.37 ping-pongs.
 
-ou seja:
+No modelo linear sem histerese e sem TTT, o handover de ida e o de volta passam a usar a mesma fronteira central. Isso amplia muito a faixa de P1. Agora a conta fica mais generosa porque a UE nao precisa mais "gastar" parte da distancia de retorno para vencer o espacamento entre duas fronteiras diferentes. Nesse caso, a teoria anterior do projeto leva a
 
-Ptotal = 0.03671008%
+P1 = 198 / 2001 = 0.0989505247
 
-Isso significa cerca de 36.71 ping-pongs esperados em 100000 rodadas, ou cerca de 367.10 em 1000000 rodadas.
+Porigem aproximadamente igual a metade da reta
+
+Porigem = 1 / 2
+
+e
+
+P2medio = 50 / 2001 = 0.0249875062
+
+Assim,
+
+Ptotal_linear_sem_histerese = (198 / 2001) * (1/2) * (50 / 2001) = 0.00123626
+
+ou seja,
+
+Ptotal_linear_sem_histerese = 0.123626%
+
+Em 1000000 de rodadas, o esperado e aproximadamente 1236.26 ping-pongs.
+
+No modelo 2D, a ideia logica continua a mesma, mas a forma de descobrir P1 muda bastante. Aqui a UE nao escolhe mais pontos sobre uma reta. Ela escolhe pontos em toda a BoundingBox. No cenario atual, a BoundingBox discreta tem 1374687 celulas de 1 m x 1 m. Assim, a probabilidade de escolher qualquer celula especifica e 1 / 1374687.
+
+O ponto mais importante no 2D e entender o que P1 realmente significa. Indo de T0 para T1, P1 nao e simplesmente "a faixa depois da curva de handover" e tambem nao e simplesmente "a zona de onde ainda da para voltar". P1 e a interseccao dessas duas ideias.
+
+Em linguagem mais intuitiva, indo de T0 para T1, um ponto pertence a P1 se:
+
+1. ele ja esta do lado de T1 depois da curva de handover T0 -> T1
+2. mesmo assim, ele ainda esta perto o suficiente da zona de retorno para que um retorno a T0 ainda seja possivel dentro de v * T
+
+Ou seja, P1 representa os pontos em que "ja foi" e "ainda da para voltar". Esse e o jeito mais intuitivo de entender por que P1 e uma interseccao de duas regioes. Se usarmos so a primeira, vamos incluir pontos em que a ida ja aconteceu, mas que estao longe demais para voltar a tempo. Se usarmos so a segunda, vamos incluir pontos em que ate existe proximidade de retorno, mas em que o primeiro handover ainda nem aconteceu.
+
+No texto antigo aparecia o termo "dilatacao" para a segunda regiao. O significado pratico dela e simples: e a zona do plano de onde ainda da para alcancar a regiao de retorno em ate 100 m, ja que v = 20 m/s e o tempo critico e 5 s. Entao, sem perder precisao, a formula pode ser lida assim:
+
+P1(T0->T1) = interseccao entre a regiao depois da curva de handover T0 -> T1 e a regiao de onde ainda da para voltar para T0 em ate 100 m
+
+e, simetricamente,
+
+P1(T1->T0) = interseccao entre a regiao depois da curva de handover T1 -> T0 e a regiao de onde ainda da para voltar para T1 em ate 100 m
+
+Essa e a primeira grande diferenca em relacao ao modelo linear. No linear, P1 era encontrado como uma faixa de comprimentos ao longo da reta. No 2D, P1 e encontrado como contagem de celulas numa interseccao de regioes do plano.
+
+A segunda grande diferenca esta em P2 medio. No modelo linear, para cada ponto de P1, o retorno possivel ainda era um intervalo de reta, e P2 medio era uma media de comprimentos. No 2D, para cada ponto de P1, o retorno possivel vira uma area verde no plano. Essa area verde e o conjunto dos pontos que estao ao alcance de um disco de raio 100 m centrado naquele ponto e que, ao mesmo tempo, ja estao na regiao valida de retorno. Se chamarmos de n_validos(p) a quantidade de celulas dessa area verde, entao
+
+P2(p) = n_validos(p) / N
+
+e
+
+P2medio = media de n_validos(p) / N
+
+tomada sobre todos os pontos p de P1. Entao, no 2D, P2 medio nao e mais uma media de trechos de reta. Ele passa a ser a media das areas verdes que a GUI mostraria se clicassemos em todos os pontos de P1.
+
+No cenario 2D com histerese A3 = 2 dB e TTT = 0.32 s, a contagem atual do projeto encontra 6749 celulas de P1 em cada sentido, totalizando 13498. Assim,
+
+P1_total_2d_com_histerese = 13498 / 1374687 = 0.0098189624
+
+ou seja,
+
+P1_total_2d_com_histerese = 0.98189624%
+
+A regiao correta da origem tem 655860 celulas em cada sentido, entao
+
+Porigem_2d_com_histerese = 655860 / 1374687 = 0.4770976957
+
+Ja a media das areas verdes sobre todos os pontos de P1 fica em 452.3615350 celulas. Portanto,
+
+P2medio_2d_com_histerese = 452.3615350 / 1374687 = 0.0003290651
+
+ou seja,
+
+P2medio_2d_com_histerese = 0.03290651%
+
+Substituindo na formula:
+
+Ptotal_sentido_2d_com_histerese = (6749 / 1374687) * (655860 / 1374687) * (452.3615350 / 1374687)
+
+Ptotal_sentido_2d_com_histerese = 7.7076993295e-07
+
+Somando os dois sentidos:
+
+Ptotal_2d_com_histerese = 1.5415398659e-06
+
+ou seja,
+
+Ptotal_2d_com_histerese = 0.00015415399%
+
+Entao, em 1000000 de rodadas, o esperado e aproximadamente 1.54 ping-pongs.
+
+No modelo 2D sem histerese e sem TTT, a logica continua sendo a mesma, mas as duas curvas de handover colapsam e isso muda fortemente tanto P1 quanto P2 medio. Aqui a enfase e importante: P1 continua sendo a interseccao entre "ja passou do handover" e "ainda da para voltar", mas agora essa primeira regiao cresce porque a fronteira de ida e a de volta nao estao mais separadas. Ao mesmo tempo, as areas verdes de retorno tambem crescem muito, porque ha muito mais pontos de P1 cujos discos de alcance ainda interceptam uma regiao grande de retorno.
+
+No cenario atual, sem histerese e sem TTT, o projeto encontra 69387 celulas de P1 em cada sentido, totalizando 138087. Assim,
+
+P1_total_2d_sem_histerese = 138087 / 1374687 = 0.1004497751
+
+ou seja,
+
+P1_total_2d_sem_histerese = 10.04497751%
+
+A regiao correta da origem passa a ter 687687 celulas, entao
+
+Porigem_2d_sem_histerese = 687687 / 1374687 = 0.5002498751
+
+e a media das areas verdes sobre todos os pontos de P1 sobe para 6388.2711027 celulas. Logo,
+
+P2medio_2d_sem_histerese = 6388.2711027 / 1374687 = 0.0046470732
+
+ou seja,
+
+P2medio_2d_sem_histerese = 0.46470732%
+
+Substituindo:
+
+Ptotal_sentido_2d_sem_histerese = (69387 / 1374687) * (687687 / 1374687) * (6388.2711027 / 1374687)
+
+Ptotal_sentido_2d_sem_histerese = 0.0001173385687
+
+Somando os dois sentidos:
+
+Ptotal_2d_sem_histerese = 0.0002346771375
+
+ou seja,
+
+Ptotal_2d_sem_histerese = 0.02346771375%
+
+Entao, em 1000000 de rodadas, o esperado e aproximadamente 234.68 ping-pongs.
+
+Resumindo de forma curta, a quantidade provavel de ping-pongs em qualquer um dos quatro cenarios sempre e
+
+ping_pongs_esperados = Nrodadas * Ptotal
+
+No modelo linear, P1 e P2 medio sao encontrados por contagem de pontos em faixas da reta. No modelo 2D, P1 e encontrado como a interseccao entre a regiao em que o primeiro handover ja aconteceu e a regiao de onde ainda e possivel voltar a tempo, enquanto P2 medio e a media das areas verdes de retorno associadas a cada ponto de P1. Essa e a diferenca central entre a intuicao antiga do projeto e a teoria atual que a GUI e a calculadora passaram a representar.

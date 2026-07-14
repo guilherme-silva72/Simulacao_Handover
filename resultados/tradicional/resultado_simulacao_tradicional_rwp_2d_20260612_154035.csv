@@ -1,0 +1,2 @@
+configuracao,rodada,modelo_mobilidade,duracao_s,passos_executados,delta_t_s,handovers,ping_pongs,quedas_ttt,falhas_ttt,destinos_gerados,celula_final,ttt_padrao_segundos,a3_margem_dB,fading_habilitado,fading_sigma_db,fading_tau_s,taxa_handovers_s,taxa_ping_pongs_s
+tradicional_rwp_2d,1,rwp_2d,0.0,0,0.01,0,0,0,0,1,0,0.32,2.0,True,4.0,1.0,0.0,0.0

@@ -1,0 +1,16 @@
+{
+  "cenarios": [
+    {
+      "cenario": "temporal_json_exemplo",
+      "modo_execucao": "temporal",
+      "mobilidade": "2d_config",
+      "sigma_db": [4, 50],
+      "histerese": ["padrao", false, 1.0],
+      "ttt": ["padrao", false, 0.16],
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 0.0,
+      "duracao_s": 10,
+      "repeticoes": 1
+    }
+  ]
+}

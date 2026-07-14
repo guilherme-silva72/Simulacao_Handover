@@ -1,0 +1,28 @@
+Relatorio linear parado com fading
+Duracao: 10000.000000 s
+Delta t: 0.010000 s
+Posicao UE: (1000.00, 5000.00)
+Fading habilitado: True
+Sigma fading: 4.000000 dB
+Seed fading: None
+Tempo critico ping-pong: 5.000000 s
+
+Cenario: linear_parado_com_histerese_ttt
+A3 margem: 2.000000 dB
+TTT: 0.320000 s
+Handovers: 0
+Ping-pongs: 0
+Quedas TTT: 34260
+Falhas TTT: 82992
+Taxa de handovers: 0.000000000 por segundo
+Taxa de ping-pongs: 0.000000000 por segundo
+
+Cenario: linear_parado_sem_histerese_ttt
+A3 margem: 0.000000 dB
+TTT: 0.000000 s
+Handovers: 229748
+Ping-pongs: 177438
+Quedas TTT: 0
+Falhas TTT: 0
+Taxa de handovers: 22.974800000 por segundo
+Taxa de ping-pongs: 17.743800000 por segundo
