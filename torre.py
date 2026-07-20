@@ -22,12 +22,18 @@ class Torre:
         self.limiar_A4 = tower_config.limiares_ho.a4
         self.limiar_A5_1 = tower_config.limiares_ho.a5_1
         self.limiar_A5_2 = tower_config.limiares_ho.a5_2
+        self._cache_rsrp_por_posicao = {}
 
     # ----------------------------------------------------------
 
     def calcular_sinal_recebido(self, posicao_ue):
+        chave = (float(posicao_ue[0]), float(posicao_ue[1]))
+        if chave in self._cache_rsrp_por_posicao:
+            return self._cache_rsrp_por_posicao[chave]
         distancia = self.distancia(posicao_ue)
-        return self.propagation_model.calcular_rsrp(distancia)
+        rsrp = self.propagation_model.calcular_rsrp(distancia)
+        self._cache_rsrp_por_posicao[chave] = rsrp
+        return rsrp
 
     def distancia(self, pos):
         return ((pos[0] - self.posicao[0]) ** 2 + (pos[1] - self.posicao[1]) ** 2) ** 0.5

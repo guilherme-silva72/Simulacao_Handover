@@ -32,6 +32,7 @@ class OkumuraHataModel:
         # Parâmetro de correção para a altura da antena do móvel (a(hm))
         self._a_hm = self._calcular_a_hm()
         self._atualizar_constantes_modelo()
+        self._cache_rsrp_por_distancia = {}
 
         if self._hb < 30 or self._hb > 200:
             print(f"Atenção: Altura da Torre (hb={self._hb}m) fora do range 30-200m.")
@@ -140,6 +141,10 @@ class OkumuraHataModel:
         Returns:
             float: Força do Sinal Recebido (RSRP) em dBm.
         """
+        distancia_m = float(distancia_m)
+        if distancia_m in self._cache_rsrp_por_distancia:
+            return self._cache_rsrp_por_distancia[distancia_m]
+
         # Converte metros para quilômetros, pois o Hata-Okumura usa km
         distancia_km = distancia_m / 1000.0
         
@@ -150,6 +155,7 @@ class OkumuraHataModel:
         path_loss = self.calcular_path_loss(distancia_km)
         
         rsrp_dbm = self._potencia_tx_dbm - path_loss
+        self._cache_rsrp_por_distancia[distancia_m] = rsrp_dbm
         
         return rsrp_dbm
     

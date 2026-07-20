@@ -1,0 +1,19 @@
+{
+  "cenarios": [
+    {
+      "cenario": "experimento_tau_isolado",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": 4,
+      "tau_s": [0, 0.1, 0.5, 1, 2, 5, 10],
+      "histerese": 2,
+      "ttt": 0.32,
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 1.0,
+      "velocidade_ue_ms": 20,
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 3
+    }
+  ]
+}

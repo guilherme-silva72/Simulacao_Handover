@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 import os
 import random
+import shutil
 import statistics
 import tkinter as tk
 
@@ -26,6 +27,8 @@ from bounding_box import BoundingBox
 RODADAS_VALIDACAO_MONTE_CARLO = 10
 WORKERS_MONTE_CARLO_PADRAO = min(6, os.cpu_count() or 1)
 PASTA_RESULTADOS = "resultados"
+DISTANCIA_MIN_TORRES_HANDOVER_M = 600.0
+DISTANCIA_MAX_TORRES_HANDOVER_M = 1100.0
 
 
 def caminho_resultado(tipo_execucao, nome_arquivo):
@@ -53,6 +56,61 @@ def salvar_csv(linhas, caminho, campos=None):
         escritor.writerows(linhas)
 
     print(f"Resultados salvos em: {caminho}")
+
+
+def _migrar_csv_para_campos(caminho, campos):
+    with open(caminho, encoding="utf-8", newline="") as arquivo:
+        leitor = csv.reader(arquivo)
+        try:
+            cabecalho_antigo = next(leitor)
+        except StopIteration:
+            return
+        linhas_antigas = list(leitor)
+
+    if cabecalho_antigo == list(campos):
+        return
+
+    faltantes = [campo for campo in campos if campo not in cabecalho_antigo]
+    linhas_migradas = []
+    for linha_antiga in linhas_antigas:
+        if len(linha_antiga) == len(campos):
+            linha = dict(zip(campos, linha_antiga))
+        else:
+            linha = dict(zip(cabecalho_antigo, linha_antiga[:len(cabecalho_antigo)]))
+            extras = linha_antiga[len(cabecalho_antigo):]
+            for campo, valor in zip(faltantes, extras):
+                linha[campo] = valor
+        linhas_migradas.append({campo: linha.get(campo, "") for campo in campos})
+
+    backup = caminho + ".bak"
+    if not os.path.exists(backup):
+        shutil.copyfile(caminho, backup)
+    salvar_csv(linhas_migradas, caminho, campos=campos)
+
+
+def anexar_csv(linhas, caminho, campos):
+    if not linhas:
+        return
+    novo_arquivo = not os.path.exists(caminho) or os.path.getsize(caminho) == 0
+    if not novo_arquivo:
+        _migrar_csv_para_campos(caminho, campos)
+    with open(caminho, "a", encoding="utf-8", newline="") as arquivo:
+        escritor = csv.DictWriter(arquivo, fieldnames=campos, extrasaction="ignore")
+        if novo_arquivo:
+            escritor.writeheader()
+        escritor.writerows(linhas)
+
+
+def _normalizar_nome_pasta_resultado(nome):
+    if _texto_vazio(nome):
+        return "json_cenarios"
+    nome = _normalizar_nome_coluna(nome)
+    partes = [
+        parte
+        for parte in nome.split("/")
+        if parte and parte not in (".", "..")
+    ]
+    return os.path.join(*partes) if partes else "json_cenarios"
 
 
 def _texto_vazio(valor):
@@ -110,6 +168,420 @@ def _seed_execucao(linha, rodada):
     if seed_base is None:
         return None
     return int(seed_base) + int(rodada) - 1
+
+
+def _distancia_pontos(p0, p1):
+    return float(((p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2) ** 0.5)
+
+
+def _centro_torres(simulation_config):
+    xs = [torre.posicao[0] for torre in simulation_config.torres]
+    ys = [torre.posicao[1] for torre in simulation_config.torres]
+    return (sum(xs) / len(xs), sum(ys) / len(ys))
+
+
+def _amostrar_ponto_no_circulo(rng, centro, raio, world_size):
+    angulo = rng.uniform(0.0, 2.0 * np.pi)
+    distancia = raio * (rng.random() ** 0.5)
+    x = centro[0] + (distancia * np.cos(angulo))
+    y = centro[1] + (distancia * np.sin(angulo))
+    if x < 0.0 or y < 0.0 or x > world_size[0] or y > world_size[1]:
+        return None
+    return (float(round(x)), float(round(y)))
+
+
+def _posicoes_respeitam_distancias(posicoes, distancia_min, distancia_max):
+    for indice, p0 in enumerate(posicoes):
+        for p1 in posicoes[indice + 1:]:
+            distancia = _distancia_pontos(p0, p1)
+            if distancia < distancia_min or distancia > distancia_max:
+                return False
+    return True
+
+
+def gerar_posicoes_torres_aleatorias(
+    simulation_config,
+    *,
+    seed,
+    distancia_min=None,
+    distancia_max=None,
+    centro=None,
+    raio=None,
+):
+    distancia_min = (
+        DISTANCIA_MIN_TORRES_HANDOVER_M
+        if distancia_min is None
+        else float(distancia_min)
+    )
+    distancia_max = (
+        DISTANCIA_MAX_TORRES_HANDOVER_M
+        if distancia_max is None
+        else float(distancia_max)
+    )
+    if distancia_min <= 0.0 or distancia_max <= distancia_min:
+        raise ValueError("Distancias de torres invalidas: use 0 < distancia_min < distancia_max.")
+
+    centro = _centro_torres(simulation_config) if centro is None else centro
+    raio = (distancia_max / 2.0) if raio is None else float(raio)
+    world_size = simulation_config.runtime.world_size
+    rng = random.Random(seed)
+    quantidade = len(simulation_config.torres)
+
+    for _ in range(5000):
+        posicoes = []
+        for _ in range(quantidade):
+            ponto = _amostrar_ponto_no_circulo(rng, centro, raio, world_size)
+            if ponto is None:
+                break
+            posicoes.append(ponto)
+        if len(posicoes) == quantidade and _posicoes_respeitam_distancias(
+            posicoes,
+            distancia_min,
+            distancia_max,
+        ):
+            return tuple(posicoes)
+
+    raise ValueError(
+        "Nao foi possivel gerar posicoes aleatorias para as torres com as "
+        f"restricoes distancia_min={distancia_min}m e distancia_max={distancia_max}m."
+    )
+
+
+def _ponto_dentro_mapa(ponto, world_size):
+    return 0.0 <= ponto[0] <= world_size[0] and 0.0 <= ponto[1] <= world_size[1]
+
+
+def gerar_posicoes_torres_tipicas(
+    simulation_config,
+    *,
+    seed,
+    distancia_min=None,
+    distancia_max=None,
+    centro=None,
+    jitter_m=None,
+):
+    distancia_min = (
+        DISTANCIA_MIN_TORRES_HANDOVER_M
+        if distancia_min is None
+        else float(distancia_min)
+    )
+    distancia_max = (
+        DISTANCIA_MAX_TORRES_HANDOVER_M
+        if distancia_max is None
+        else float(distancia_max)
+    )
+    if distancia_min <= 0.0 or distancia_max <= distancia_min:
+        raise ValueError("Distancias de torres invalidas: use 0 < distancia_min < distancia_max.")
+
+    quantidade = len(simulation_config.torres)
+    if quantidade < 2:
+        raise ValueError("Topologia tipica requer ao menos 2 torres.")
+
+    rng = random.Random(seed)
+    world_size = simulation_config.runtime.world_size
+    centro = _centro_torres(simulation_config) if centro is None else centro
+    jitter_m = min(40.0, (distancia_max - distancia_min) / 4.0) if jitter_m is None else float(jitter_m)
+
+    for _ in range(5000):
+        lado = rng.uniform(distancia_min, distancia_max)
+        rotacao = rng.uniform(0.0, 2.0 * np.pi)
+        pontos_base = []
+
+        if quantidade == 2:
+            pontos_base = [(-lado / 2.0, 0.0), (lado / 2.0, 0.0)]
+        else:
+            raio = lado / (2.0 * np.sin(np.pi / quantidade))
+            for indice in range(quantidade):
+                angulo = rotacao + (2.0 * np.pi * indice / quantidade)
+                pontos_base.append((raio * np.cos(angulo), raio * np.sin(angulo)))
+
+        posicoes = []
+        for x_base, y_base in pontos_base:
+            x_jitter = rng.uniform(-jitter_m, jitter_m)
+            y_jitter = rng.uniform(-jitter_m, jitter_m)
+            x = centro[0] + x_base + x_jitter
+            y = centro[1] + y_base + y_jitter
+            ponto = (float(round(x)), float(round(y)))
+            if not _ponto_dentro_mapa(ponto, world_size):
+                break
+            posicoes.append(ponto)
+
+        if len(posicoes) == quantidade and _posicoes_respeitam_distancias(
+            posicoes,
+            distancia_min,
+            distancia_max,
+        ):
+            return tuple(posicoes)
+
+    raise ValueError(
+        "Nao foi possivel gerar topologia tipica com as "
+        f"restricoes distancia_min={distancia_min}m e distancia_max={distancia_max}m."
+    )
+
+
+def aplicar_posicoes_torres(simulation_config, posicoes):
+    torres = tuple(
+        replace(torre, posicao=tuple(posicoes[indice]))
+        for indice, torre in enumerate(simulation_config.torres)
+    )
+    return replace(simulation_config, torres=torres)
+
+
+def configurar_quantidade_torres(simulation_config, quantidade_torres):
+    if quantidade_torres is None:
+        return simulation_config
+    quantidade_torres = int(quantidade_torres)
+    if quantidade_torres < 2:
+        raise ValueError("quantidade_torres deve ser pelo menos 2.")
+    if quantidade_torres > len(simulation_config.torres):
+        raise ValueError(
+            f"quantidade_torres={quantidade_torres} excede as "
+            f"{len(simulation_config.torres)} torres definidas no config."
+        )
+
+    ids_validos = set(range(quantidade_torres))
+    torres = tuple(
+        replace(
+            torre,
+            id_torre=indice,
+            torres_adjacentes=tuple(
+                adjacente
+                for adjacente in torre.torres_adjacentes
+                if adjacente in ids_validos and adjacente != indice
+            ),
+        )
+        for indice, torre in enumerate(simulation_config.torres[:quantidade_torres])
+    )
+    return replace(simulation_config, torres=torres)
+
+
+def _formatar_posicoes_torres(posicoes):
+    return ";".join(
+        f"T{indice}=({posicao[0]:.0f},{posicao[1]:.0f})"
+        for indice, posicao in enumerate(posicoes)
+    )
+
+
+def _distancias_torres(posicoes):
+    valores = []
+    for indice, p0 in enumerate(posicoes):
+        for j, p1 in enumerate(posicoes[indice + 1:], start=indice + 1):
+            valores.append(f"T{indice}-T{j}={_distancia_pontos(p0, p1):.1f}")
+    return ";".join(valores)
+
+
+def _normalizar_posicoes_topologia(posicoes):
+    if not isinstance(posicoes, (list, tuple)):
+        raise ValueError("Topologia de torres deve conter uma lista de posicoes.")
+    return tuple(
+        (float(posicao[0]), float(posicao[1]))
+        for posicao in posicoes
+    )
+
+
+def _info_topologia_pregerada(topologia):
+    posicoes = _normalizar_posicoes_topologia(topologia["posicoes"])
+    topologia_id = topologia.get("topologia_id", topologia.get("id", ""))
+    return posicoes, {
+        "topologia_id": topologia_id,
+        "seed_torres": topologia.get("seed_torres", ""),
+        "modelo_topologia": topologia.get("modelo_topologia", ""),
+        "posicoes_torres": _formatar_posicoes_torres(posicoes),
+        "distancias_torres_m": _distancias_torres(posicoes),
+    }
+
+
+def _gerar_topologias_predefinidas(simulation_config, cenario):
+    quantidade_torres = _parse_int(
+        _obter(cenario, "quantidade_torres", "numero_torres", "n_torres", padrao=None),
+        padrao=None,
+    )
+    simulation_config = configurar_quantidade_torres(simulation_config, quantidade_torres)
+
+    quantidade = _parse_int(
+        _obter(
+            cenario,
+            "quantidade_topologias",
+            "topologias_aleatorias",
+            "numero_topologias",
+            "n_topologias",
+            padrao=None,
+        ),
+        padrao=None,
+    )
+    if not quantidade:
+        return []
+
+    seed_base = _parse_int(
+        _obter(cenario, "seed_torres", "semente_torres", "seed_base", "semente_base", padrao=12345),
+        padrao=12345,
+    )
+    distancia_min = _parse_float(
+        _obter(cenario, "distancia_min_torres_m", "torres_distancia_min_m", padrao=None),
+        padrao=None,
+    )
+    distancia_max = _parse_float(
+        _obter(cenario, "distancia_max_torres_m", "torres_distancia_max_m", padrao=None),
+        padrao=None,
+    )
+    raio = _parse_float(
+        _obter(cenario, "raio_sorteio_torres_m", "torres_raio_sorteio_m", padrao=None),
+        padrao=None,
+    )
+    centro_x = _parse_float(_obter(cenario, "centro_torres_x", padrao=None), padrao=None)
+    centro_y = _parse_float(_obter(cenario, "centro_torres_y", padrao=None), padrao=None)
+    centro = (centro_x, centro_y) if centro_x is not None and centro_y is not None else None
+    jitter_m = _parse_float(
+        _obter(cenario, "jitter_topologia_m", "jitter_torres_m", padrao=None),
+        padrao=None,
+    )
+    modelo_topologia = str(
+        _obter(
+            cenario,
+            "modelo_topologia",
+            "tipo_topologia",
+            "regra_topologia",
+            padrao="aleatoria",
+        )
+    ).strip().lower()
+
+    topologias = []
+    for indice in range(1, quantidade + 1):
+        seed_topologia = int(seed_base) + indice - 1
+        if modelo_topologia in ("tipica", "regular", "triangular", "triangular_regular"):
+            posicoes = gerar_posicoes_torres_tipicas(
+                simulation_config,
+                seed=seed_topologia,
+                distancia_min=distancia_min,
+                distancia_max=distancia_max,
+                centro=centro,
+                jitter_m=jitter_m,
+            )
+        else:
+            posicoes = gerar_posicoes_torres_aleatorias(
+                simulation_config,
+                seed=seed_topologia,
+                distancia_min=distancia_min,
+                distancia_max=distancia_max,
+                centro=centro,
+                raio=raio,
+            )
+        topologias.append(
+            {
+                "topologia_id": indice,
+                "seed_torres": seed_topologia,
+                "modelo_topologia": modelo_topologia,
+                "posicoes": [list(posicao) for posicao in posicoes],
+            }
+        )
+    return topologias
+
+
+def _preparar_cenario_json(simulation_config, cenario):
+    cenario = dict(cenario)
+    if "topologia_torres" in _normalizar_linha_json(cenario):
+        return cenario
+
+    topologias = _gerar_topologias_predefinidas(simulation_config, cenario)
+    if topologias:
+        cenario["topologia_torres"] = topologias
+        cenario["torres_aleatorias"] = False
+    return cenario
+
+
+def _linha_usa_torres_aleatorias(linha):
+    if not _texto_vazio(
+        _obter(
+            linha,
+            "reposicionar_torres_a_cada_rodadas",
+            "mudar_torres_a_cada_rodadas",
+            "reposicionar_torres_a_cada",
+            "randomizar_torres_a_cada",
+            padrao=None,
+        )
+    ):
+        return True
+
+    return bool(
+        _parse_bool(
+            _obter(
+                linha,
+                "torres_aleatorias",
+                "posicionar_torres_aleatoriamente",
+                "randomizar_torres",
+                "random_towers",
+                padrao=False,
+            ),
+            padrao=False,
+        )
+    )
+
+
+def _configurar_torres_aleatorias_por_linha(simulation_config, linha, rodada, seed_execucao):
+    topologia = _obter(linha, "topologia_torres", "topologia", padrao=None)
+    if isinstance(topologia, dict):
+        posicoes, info = _info_topologia_pregerada(topologia)
+        return aplicar_posicoes_torres(simulation_config, posicoes), info
+
+    if not _linha_usa_torres_aleatorias(linha):
+        return simulation_config, {}
+
+    intervalo = max(
+        1,
+        _parse_int(
+            _obter(
+                linha,
+                "reposicionar_torres_a_cada_rodadas",
+                "mudar_torres_a_cada_rodadas",
+                "reposicionar_torres_a_cada",
+                "randomizar_torres_a_cada",
+                padrao=1,
+            ),
+            padrao=1,
+        ),
+    )
+    grupo_topologia = (int(rodada) - 1) // intervalo
+    seed_base = _parse_int(
+        _obter(linha, "seed_torres", "semente_torres", "seed_base", "semente_base", padrao=12345),
+        padrao=12345,
+    )
+    seed_topologia = int(seed_base) + grupo_topologia if seed_base is not None else seed_execucao
+
+    distancia_min = _parse_float(
+        _obter(linha, "distancia_min_torres_m", "torres_distancia_min_m", padrao=None),
+        padrao=None,
+    )
+    distancia_max = _parse_float(
+        _obter(linha, "distancia_max_torres_m", "torres_distancia_max_m", padrao=None),
+        padrao=None,
+    )
+    raio = _parse_float(
+        _obter(linha, "raio_sorteio_torres_m", "torres_raio_sorteio_m", padrao=None),
+        padrao=None,
+    )
+    centro_x = _parse_float(_obter(linha, "centro_torres_x", padrao=None), padrao=None)
+    centro_y = _parse_float(_obter(linha, "centro_torres_y", padrao=None), padrao=None)
+    centro = (centro_x, centro_y) if centro_x is not None and centro_y is not None else None
+
+    posicoes = gerar_posicoes_torres_aleatorias(
+        simulation_config,
+        seed=seed_topologia,
+        distancia_min=distancia_min,
+        distancia_max=distancia_max,
+        centro=centro,
+        raio=raio,
+    )
+    info = {
+        "torres_aleatorias": True,
+        "seed_torres": seed_topologia,
+        "grupo_topologia_torres": grupo_topologia,
+        "reposicionar_torres_a_cada_rodadas": intervalo,
+        "distancia_min_torres_m": distancia_min or DISTANCIA_MIN_TORRES_HANDOVER_M,
+        "distancia_max_torres_m": distancia_max or DISTANCIA_MAX_TORRES_HANDOVER_M,
+        "posicoes_torres": _formatar_posicoes_torres(posicoes),
+        "distancias_torres_m": _distancias_torres(posicoes),
+    }
+    return aplicar_posicoes_torres(simulation_config, posicoes), info
 
 
 def _parse_lista_celula(valor):
@@ -231,7 +703,20 @@ def construir_configuracao_fading_sigma(simulation_config, sigma_db):
     return replace(simulation_config, fading=fading)
 
 
+def construir_configuracao_velocidade_ue(simulation_config, velocidade_ue):
+    velocidade_ue = float(velocidade_ue)
+    usuarios = tuple(
+        replace(usuario, velocidade=velocidade_ue)
+        for usuario in simulation_config.usuarios
+    )
+    return replace(simulation_config, usuarios=usuarios)
+
+
 def construir_configuracao_por_linha(simulation_config, linha):
+    quantidade_torres = _parse_int(
+        _obter(linha, "quantidade_torres", "numero_torres", "n_torres", padrao=None),
+        padrao=None,
+    )
     sigma_db = _parse_float(_obter(linha, "sigma_db", "sigma", padrao=None), padrao=None)
     tau_s = _parse_float(
         _obter(linha, "tau_s", "tau", "desvanecimento", "fading_tau_s", "tempo_correlacao_s", padrao=None),
@@ -259,9 +744,27 @@ def construir_configuracao_por_linha(simulation_config, linha):
         _obter(linha, "delta_t_s", "granularidade_tempo_s", "granularidade_s", "passo_tempo_s", padrao=None),
         padrao=None,
     )
+    velocidade_ue = _parse_float(
+        _obter(
+            linha,
+            "velocidade_ue",
+            "velocidade_ue_ms",
+            "ue_velocidade",
+            "ue_velocidade_ms",
+            "velocidade",
+            padrao=None,
+        ),
+        padrao=None,
+    )
+
+    if quantidade_torres is not None:
+        simulation_config = configurar_quantidade_torres(simulation_config, quantidade_torres)
 
     if sigma_db is not None:
         simulation_config = construir_configuracao_fading_sigma(simulation_config, sigma_db)
+
+    if velocidade_ue is not None:
+        simulation_config = construir_configuracao_velocidade_ue(simulation_config, velocidade_ue)
 
     fading = simulation_config.fading
     if tau_s is not None:
@@ -341,80 +844,107 @@ def normalizar_resultado_tabela(resultado, linha, indice_cenario, modo_execucao)
     rodadas = _rodadas_para_taxa(resultado)
     saida["handovers_resultado"] = handovers
     saida["ping_pongs_resultado"] = ping_pongs
-    saida["rodadas_resultado"] = rodadas
-    saida["ping_pongs_por_rodada"] = (ping_pongs / rodadas) if rodadas else 0.0
-    saida["ping_pongs_por_handover"] = (ping_pongs / handovers) if handovers else 0.0
-    saida["percentual_ping_pongs_por_rodada"] = saida["ping_pongs_por_rodada"] * 100.0
-    saida["percentual_ping_pongs_por_handover"] = saida["ping_pongs_por_handover"] * 100.0
+    saida["handovers_totais"] = handovers
+    saida["ping_pongs_totais"] = ping_pongs
+
+    if "fading_sigma_db" in resultado:
+        saida["sigma_db"] = resultado["fading_sigma_db"]
+    if "fading_tau_s" in resultado:
+        saida["tau_s"] = resultado["fading_tau_s"]
+    if "fading_tempo_estabilidade_s" in resultado:
+        saida["tempo_estabilidade_s"] = resultado["fading_tempo_estabilidade_s"]
+    if "a3_margem_dB" in resultado:
+        saida["histerese_db"] = resultado["a3_margem_dB"]
+    if "ttt_padrao_segundos" in resultado:
+        saida["ttt_s"] = resultado["ttt_padrao_segundos"]
+    if _texto_vazio(saida.get("quantidade_torres")) and resultado.get("posicoes_torres"):
+        saida["quantidade_torres"] = len(str(resultado["posicoes_torres"]).split(";"))
     return saida
 
 
 COLUNAS_JSON_CENARIOS = [
-    "indice_cenario",
     "cenario",
     "sigma_db",
-    "fading_sigma_db",
-    "fading_tau_s",
-    "fading_tempo_estabilidade_s",
+    "tempo_estabilidade_s",
     "delta_t_s",
-    "seed_execucao",
-    "histerese",
-    "ttt",
-    "a3_margem_dB",
-    "ttt_padrao_segundos",
+    "velocidade_ue_ms",
+    "quantidade_torres",
+    "histerese_db",
+    "ttt_s",
+    "topologia_id",
+    "modelo_topologia",
     "rodadas",
-    "rodadas_resultado",
-    "destinos_gerados",
-    "duracao_s",
-    "passos_executados",
-    "handovers_resultado",
-    "ping_pongs_resultado",
-    "ping_pongs_por_rodada",
-    "ping_pongs_por_handover",
-    "percentual_ping_pongs_por_handover",
+    "handovers_totais",
+    "ping_pongs_totais",
     "falhas_ttt",
     "quedas_ttt",
-    "taxa_handovers_s",
-    "taxa_ping_pongs_s",
 ]
 
 
 def salvar_json_cenarios_csv(resultados, caminho):
-    colunas_presentes = [
-        coluna
-        for coluna in COLUNAS_JSON_CENARIOS
-        if any(coluna in resultado for resultado in resultados)
+    salvar_csv(_linhas_json_cenarios_csv(resultados), caminho, campos=COLUNAS_JSON_CENARIOS)
+
+
+def _linhas_json_cenarios_csv(resultados):
+    return [
+        {
+            coluna: resultado.get(coluna, "")
+            for coluna in COLUNAS_JSON_CENARIOS
+        }
+        for resultado in resultados
     ]
-    salvar_csv(resultados, caminho, campos=colunas_presentes)
+
+
+def _chave_checkpoint_json(linha):
+    return tuple(str(linha.get(coluna, "")) for coluna in COLUNAS_JSON_CENARIOS[:-2])
+
+
+def _carregar_checkpoints_json(caminho):
+    if not os.path.exists(caminho):
+        return set()
+    with open(caminho, encoding="utf-8", newline="") as arquivo:
+        leitor = csv.DictReader(arquivo)
+        return {
+            _chave_checkpoint_json(linha)
+            for linha in leitor
+        }
+
+
+def _chave_estado_json(linha):
+    return json.dumps(linha, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _carregar_estado_checkpoint(caminho):
+    if not os.path.exists(caminho):
+        return set()
+    with open(caminho, encoding="utf-8") as arquivo:
+        return {linha.strip() for linha in arquivo if linha.strip()}
+
+
+def _anexar_estado_checkpoint(caminho, chave):
+    with open(caminho, "a", encoding="utf-8") as arquivo:
+        arquivo.write(chave + "\n")
 
 
 COLUNAS_RESUMO_JSON = [
-    "indice_cenario",
     "cenario",
     "sigma_db",
-    "fading_sigma_db",
-    "fading_tau_s",
-    "fading_tempo_estabilidade_s",
+    "tempo_estabilidade_s",
     "delta_t_s",
-    "histerese",
-    "ttt",
-    "a3_margem_dB",
-    "ttt_padrao_segundos",
+    "velocidade_ue_ms",
+    "quantidade_torres",
+    "histerese_db",
+    "ttt_s",
+    "topologia_id",
+    "modelo_topologia",
     "rodadas",
 ]
 
 METRICAS_RESUMO_JSON = [
-    "handovers_resultado",
-    "ping_pongs_resultado",
-    "ping_pongs_por_rodada",
-    "ping_pongs_por_handover",
-    "percentual_ping_pongs_por_handover",
+    "handovers_totais",
+    "ping_pongs_totais",
     "falhas_ttt",
     "quedas_ttt",
-    "duracao_s",
-    "passos_executados",
-    "rodadas_resultado",
-    "destinos_gerados",
 ]
 
 
@@ -452,7 +982,7 @@ def salvar_resumo_json_cenarios_csv(resultados, caminho):
             valores = [
                 float(item[metrica])
                 for item in itens
-                if item.get(metrica) is not None
+                if not _texto_vazio(item.get(metrica))
             ]
             if not valores:
                 continue
@@ -461,6 +991,23 @@ def salvar_resumo_json_cenarios_csv(resultados, caminho):
         linhas.append(linha)
 
     salvar_csv(linhas, caminho)
+
+
+def _tem_grupos_repetidos_para_resumo(resultados):
+    if not resultados:
+        return False
+    colunas_grupo = [
+        coluna
+        for coluna in COLUNAS_RESUMO_JSON
+        if any(coluna in resultado for resultado in resultados)
+    ]
+    vistos = set()
+    for resultado in resultados:
+        chave = tuple(resultado.get(coluna) for coluna in colunas_grupo)
+        if chave in vistos:
+            return True
+        vistos.add(chave)
+    return False
 
 
 def inicializar_componentes(simulation_config):
@@ -777,10 +1324,11 @@ def executar_rodada_simulacao_tradicional(
         ue = next((usuario for usuario in engine.usuarios if usuario.id_usuario == 1), engine.usuarios[0])
         ultimo_total_destinos = ue.quantidade_novos_destinos
         log_intervalo_passos = max(0, int(log_intervalo_passos))
-        print(
-            f"    progresso rodada={rodada}/{total_rodadas} "
-            f"destinos={ue.quantidade_novos_destinos}/{limite_destinos}"
-        )
+        if log_intervalo_passos > 0:
+            print(
+                f"    progresso rodada={rodada}/{total_rodadas} "
+                f"destinos={ue.quantidade_novos_destinos}/{limite_destinos}"
+            )
         while ue.quantidade_novos_destinos < limite_destinos:
             engine.step(foco_id=1)
             passos_executados += 1
@@ -788,7 +1336,10 @@ def executar_rodada_simulacao_tradicional(
                 log_intervalo_passos > 0
                 and passos_executados % log_intervalo_passos == 0
             )
-            deve_logar_por_destino = ue.quantidade_novos_destinos != ultimo_total_destinos
+            deve_logar_por_destino = (
+                log_intervalo_passos > 0
+                and ue.quantidade_novos_destinos != ultimo_total_destinos
+            )
             if deve_logar_por_passo or deve_logar_por_destino:
                 print(
                     f"    progresso rodada={rodada}/{total_rodadas} "
@@ -804,6 +1355,7 @@ def executar_rodada_simulacao_tradicional(
         "duracao_s": engine.tempo,
         "passos_executados": passos_executados,
         "delta_t_s": simulation_config.execucao.delta_t_segundos,
+        "velocidade_ue_ms": simulation_config.usuario_principal.velocidade,
         "handovers": engine.dados_handover.sucessos,
         "ping_pongs": engine.dados_handover.ping_pongs,
         "quedas_ttt": engine.dados_handover.quedas_ttt,
@@ -1269,6 +1821,7 @@ def executar_temporal_fading(
             "fading_sigma_db": simulation_config.fading.sigma_db,
             "fading_tau_s": simulation_config.fading.tempo_correlacao_s,
             "fading_tempo_estabilidade_s": simulation_config.fading.tempo_estabilidade_s,
+            "velocidade_ue_ms": simulation_config.usuario_principal.velocidade,
         }
     )
     return resultado
@@ -1492,6 +2045,12 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
         for rodada in range(1, repeticoes + 1):
             seed_execucao = _seed_execucao(linha, rodada)
             cfg_rodada = _configuracao_com_seed(cfg, seed_execucao)
+            cfg_rodada, info_torres = _configurar_torres_aleatorias_por_linha(
+                cfg_rodada,
+                linha,
+                rodada,
+                seed_execucao,
+            )
             _fixar_seed_execucao(seed_execucao)
             resultado = executar_temporal_fading(
                 cfg_rodada,
@@ -1502,6 +2061,7 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
                 posicao_estatica=posicao,
             )
             resultado["seed_execucao"] = seed_execucao
+            resultado.update(info_torres)
             resultados.append(normalizar_resultado_tabela(resultado, linha, indice_cenario, modo_execucao))
         return resultados
 
@@ -1515,6 +2075,12 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
         for rodada in range(1, repeticoes + 1):
             seed_execucao = _seed_execucao(linha, rodada)
             cfg_rodada = _configuracao_com_seed(cfg, seed_execucao)
+            cfg_rodada, info_torres = _configurar_torres_aleatorias_por_linha(
+                cfg_rodada,
+                linha,
+                rodada,
+                seed_execucao,
+            )
             _fixar_seed_execucao(seed_execucao)
             resultado = executar_rodada_simulacao_tradicional(
                 cfg_rodada,
@@ -1527,6 +2093,7 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
                 log_intervalo_passos=0,
             )
             resultado["seed_execucao"] = seed_execucao
+            resultado.update(info_torres)
             resultados.append(normalizar_resultado_tabela(resultado, linha, indice_cenario, modo_execucao))
         return resultados
 
@@ -1541,6 +2108,12 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
         for rodada in range(1, repeticoes + 1):
             seed_execucao = _seed_execucao(linha, rodada)
             cfg_rodada = _configuracao_com_seed(cfg, seed_execucao)
+            cfg_rodada, info_torres = _configurar_torres_aleatorias_por_linha(
+                cfg_rodada,
+                linha,
+                rodada,
+                seed_execucao,
+            )
             _fixar_seed_execucao(seed_execucao)
             simulador = MonteCarlo(
                 simulation_config=cfg_rodada,
@@ -1561,19 +2134,27 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
                     "fading_sigma_db": cfg_rodada.fading.sigma_db,
                     "fading_tau_s": cfg_rodada.fading.tempo_correlacao_s,
                     "fading_tempo_estabilidade_s": cfg_rodada.fading.tempo_estabilidade_s,
+                    "velocidade_ue_ms": cfg_rodada.usuario_principal.velocidade,
                     "seed_execucao": seed_execucao,
                 }
             )
+            resultado.update(info_torres)
             resultados.append(normalizar_resultado_tabela(resultado, linha, indice_cenario, modo_execucao))
         return resultados
 
     if modo_execucao in ("borda_estatica", "borda_estatica_sigma"):
         offset_db = _parse_float(_obter(linha, "borda_offset_db", "offset_db", padrao=1.0), padrao=1.0)
-        info_borda = calcular_ponto_perto_borda_a3(cfg, offset_db=offset_db)
-        posicao = info_borda["posicao"]
         for rodada in range(1, repeticoes + 1):
             seed_execucao = _seed_execucao(linha, rodada)
             cfg_rodada = _configuracao_com_seed(cfg, seed_execucao)
+            cfg_rodada, info_torres = _configurar_torres_aleatorias_por_linha(
+                cfg_rodada,
+                linha,
+                rodada,
+                seed_execucao,
+            )
+            info_borda = calcular_ponto_perto_borda_a3(cfg_rodada, offset_db=offset_db)
+            posicao = info_borda["posicao"]
             _fixar_seed_execucao(seed_execucao)
             resultado = executar_rodada_simulacao_tradicional(
                 cfg_rodada,
@@ -1592,6 +2173,7 @@ def executar_cenario_tabela(simulation_base, linha, indice_cenario):
                     "seed_execucao": seed_execucao,
                 }
             )
+            resultado.update(info_torres)
             resultados.append(normalizar_resultado_tabela(resultado, linha, indice_cenario, modo_execucao))
         return resultados
 
@@ -1637,14 +2219,25 @@ def rodar_tabela_cenarios(simulation_base, caminho_tabela):
     return resultados
 
 
+def _executar_cenario_tabela_worker(args):
+    simulation_base, linha, indice = args
+    return indice, linha, executar_cenario_tabela(simulation_base, linha, indice)
+
+
 def rodar_json_cenarios(simulation_base, caminho_json):
     with open(caminho_json, encoding="utf-8") as arquivo:
         dados = json.load(arquivo)
 
     if isinstance(dados, dict):
         cenarios_base = dados.get("cenarios", [])
+        pasta_resultados = _normalizar_nome_pasta_resultado(
+            dados.get("pasta_resultados", dados.get("pasta_saida", "json_cenarios"))
+        )
+        workers_json = max(1, int(dados.get("workers_json", dados.get("workers", 1))))
     elif isinstance(dados, list):
         cenarios_base = dados
+        pasta_resultados = "json_cenarios"
+        workers_json = 1
     else:
         raise ValueError("O JSON de cenarios deve ser uma lista ou conter a chave 'cenarios'.")
 
@@ -1655,17 +2248,60 @@ def rodar_json_cenarios(simulation_base, caminho_json):
     for cenario in cenarios_base:
         if not isinstance(cenario, dict):
             raise ValueError("Cada cenario no JSON deve ser um objeto.")
+        cenario = _preparar_cenario_json(simulation_base, cenario)
         linhas_expandidas.extend(_expandir_linha_json(cenario))
 
     print(
         "Executando JSON de cenarios | "
         f"arquivo={caminho_json} | "
         f"cenarios_base={len(cenarios_base)} | "
-        f"cenarios_expandidos={len(linhas_expandidas)}"
+        f"cenarios_expandidos={len(linhas_expandidas)} | "
+        f"workers={workers_json}"
     )
 
+    nome_json = os.path.splitext(os.path.basename(caminho_json))[0]
+    nome_json = _normalizar_nome_coluna(nome_json)
+    caminho_checkpoint = caminho_resultado(
+        pasta_resultados,
+        f"checkpoint_{nome_json}.csv",
+    )
+    caminho_estado = caminho_checkpoint + ".state"
+    estado_concluido = _carregar_estado_checkpoint(caminho_estado)
+
     resultados = []
-    for indice, linha in enumerate(linhas_expandidas, start=1):
+    tarefas = [
+        (indice, linha)
+        for indice, linha in enumerate(linhas_expandidas, start=1)
+        if _chave_estado_json(linha) not in estado_concluido
+    ]
+    if estado_concluido:
+        print(
+            f"Checkpoint detectado: {len(linhas_expandidas) - len(tarefas)} "
+            f"cenario(s) ja concluido(s)."
+        )
+
+    def registrar_resultado(indice, linha, resultados_cenario):
+        linhas_csv = _linhas_json_cenarios_csv(resultados_cenario)
+        anexar_csv(linhas_csv, caminho_checkpoint, COLUNAS_JSON_CENARIOS)
+        _anexar_estado_checkpoint(caminho_estado, _chave_estado_json(linha))
+        resultados.extend(resultados_cenario)
+
+        handovers = sum(
+            float(resultado.get("handovers_resultado", resultado.get("handovers", 0)) or 0)
+            for resultado in resultados_cenario
+        )
+        ping_pongs = sum(
+            float(resultado.get("ping_pongs_resultado", resultado.get("ping_pongs", 0)) or 0)
+            for resultado in resultados_cenario
+        )
+        print(
+            f"  concluido={indice}/{len(linhas_expandidas)} "
+            f"execucoes={len(resultados_cenario)} "
+            f"handovers={handovers:g} "
+            f"ping_pongs={ping_pongs:g}"
+        )
+
+    def imprimir_inicio(indice, linha):
         print(
             f"  cenario={indice}/{len(linhas_expandidas)} "
             f"modo={_obter(linha, 'modo_execucao', 'modo', 'tipo', padrao='temporal')} "
@@ -1675,21 +2311,44 @@ def rodar_json_cenarios(simulation_base, caminho_json):
             f"delta_t={_obter(linha, 'delta_t_s', 'granularidade_tempo_s', padrao='config')} "
             f"estabilidade={_obter(linha, 'tempo_estabilidade_s', 'estabilidade_s', padrao='config')}"
         )
-        resultados.extend(executar_cenario_tabela(simulation_base, linha, indice))
+
+    if workers_json > 1 and len(tarefas) > 1:
+        with ProcessPoolExecutor(max_workers=workers_json) as executor:
+            futuros = {}
+            for indice, linha in tarefas:
+                imprimir_inicio(indice, linha)
+                futuro = executor.submit(_executar_cenario_tabela_worker, (simulation_base, linha, indice))
+                futuros[futuro] = (indice, linha)
+            for futuro in as_completed(futuros):
+                indice, linha = futuros[futuro]
+                _, _, resultados_cenario = futuro.result()
+                registrar_resultado(indice, linha, resultados_cenario)
+    else:
+        for indice, linha in tarefas:
+            imprimir_inicio(indice, linha)
+            resultados_cenario = executar_cenario_tabela(simulation_base, linha, indice)
+            registrar_resultado(indice, linha, resultados_cenario)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     caminho = caminho_resultado(
-        "json_cenarios",
+        pasta_resultados,
         f"resultado_json_cenarios_{timestamp}.csv",
     )
-    salvar_json_cenarios_csv(resultados, caminho)
+    if os.path.exists(caminho_checkpoint):
+        shutil.copyfile(caminho_checkpoint, caminho)
+        print(f"Resultados salvos em: {caminho}")
 
-    if len(resultados) > len(linhas_expandidas):
+    linhas_checkpoint = []
+    if os.path.exists(caminho_checkpoint):
+        with open(caminho_checkpoint, encoding="utf-8", newline="") as arquivo:
+            linhas_checkpoint = list(csv.DictReader(arquivo))
+
+    if _tem_grupos_repetidos_para_resumo(linhas_checkpoint):
         caminho_resumo = caminho_resultado(
-            "json_cenarios",
+            pasta_resultados,
             f"resumo_json_cenarios_{timestamp}.csv",
         )
-        salvar_resumo_json_cenarios_csv(resultados, caminho_resumo)
+        salvar_resumo_json_cenarios_csv(linhas_checkpoint, caminho_resumo)
     return resultados
 
 

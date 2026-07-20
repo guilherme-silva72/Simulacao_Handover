@@ -1,0 +1,3 @@
+indice_cenario,cenario,sigma_db,fading_sigma_db,fading_tau_s,fading_tempo_estabilidade_s,delta_t_s,velocidade_ue_ms,seed_execucao,histerese,ttt,a3_margem_dB,ttt_padrao_segundos,rodadas,rodadas_resultado,destinos_gerados,duracao_s,passos_executados,handovers_resultado,ping_pongs_resultado,ping_pongs_por_rodada,ping_pongs_por_handover,percentual_ping_pongs_por_handover,falhas_ttt,quedas_ttt
+1,teste_velocidade,0,0.0,1.0,0.0,0.1,5.0,1,True,True,2.0,0.32,1,1,1,0.0,0,0,0,0.0,0.0,0.0,0,0
+2,teste_velocidade,0,0.0,1.0,0.0,0.1,20.0,1,True,True,2.0,0.32,1,1,1,0.0,0,0,0,0.0,0.0,0.0,0,0

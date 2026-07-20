@@ -169,6 +169,18 @@ Para configurar matrizes de cenarios, prefira JSON:
 python3 main.py --modo console --json-cenarios cenarios/cenarios_exemplo.json
 ```
 
+Para estudos controlados de uma variavel por vez, ha dois arquivos padrao:
+
+```text
+cenarios/cenario_padrao_base.json
+cenarios/cenario_padrao_variaveis_isoladas.json
+```
+
+O primeiro roda apenas o cenario base. O segundo parte desse mesmo cenario e
+altera, em blocos separados, apenas uma variavel por vez: `sigma_db`,
+`histerese`, `ttt`, `delta_t_s`, `tempo_estabilidade_s` e
+`velocidade_ue_ms`.
+
 Exemplo:
 
 ```json
@@ -201,7 +213,9 @@ Campos comuns:
 ```text
 cenario, modo_execucao, mobilidade, sigma_db, histerese, ttt,
 duracao_s, rodadas, repeticoes, tau_s, desvanecimento,
-delta_t_s, tempo_estabilidade_s, seed_base, a3_margem_db, ttt_s
+delta_t_s, tempo_estabilidade_s, velocidade_ue_ms, seed_base, torres_aleatorias,
+reposicionar_torres_a_cada_rodadas, distancia_min_torres_m,
+distancia_max_torres_m, a3_margem_db, ttt_s
 ```
 
 `delta_t_s` define a granularidade temporal da simulacao. Tambem pode ser
@@ -214,15 +228,56 @@ Esse parametro e diferente de `tau_s`: `tau_s` controla a memoria AR(1) entre
 um valor de fading e o proximo; `tempo_estabilidade_s` controla de quanto em
 quanto tempo essa atualizacao acontece.
 
+`velocidade_ue_ms` sobrescreve a velocidade do UE em metros por segundo para
+a linha do cenario. Tambem pode ser escrito como `velocidade_ue`,
+`ue_velocidade`, `ue_velocidade_ms` ou `velocidade`. Como os outros campos do
+JSON, aceita lista para varredura, por exemplo `"velocidade_ue_ms": [5, 20, 40]`.
+
 `seed_base` fixa a aleatoriedade do experimento. Em execucoes com
 `repeticoes > 1`, a repeticao 1 usa `seed_base`, a repeticao 2 usa
 `seed_base + 1`, e assim por diante. Todos os cenarios expandidos pelo mesmo
 JSON usam a mesma sequencia de seeds, o que permite comparar parametros como
 TTT e histerese sobre trajetorias pareadas.
 
+`torres_aleatorias: true` sorteia novas posicoes para as torres antes de cada
+execucao/repeticao do cenario. Por padrao, o sorteio acontece em torno do
+centro das torres configuradas e usa:
+
+```text
+distancia_min_torres_m = 600
+distancia_max_torres_m = 1100
+```
+
+No contexto de handover, `600 m` evita torres quase coincidentes, onde uma
+geometria domina demais e a fronteira de handover fica pouco informativa.
+`1100 m` evita torres longe demais para a configuracao atual: a `BoundingBox`
+do RWP depende da intersecao entre os circulos de cobertura das duas primeiras
+torres; se a distancia passa muito do raio de intersecao, o estudo deixa de
+medir handover em zona de competicao e passa a quebrar por falta de overlap.
+
+`reposicionar_torres_a_cada_rodadas` controla por quantas repeticoes a mesma
+topologia e reutilizada. Com `1`, cada repeticao sorteia uma nova topologia.
+Com `3`, as repeticoes 1-3 usam a mesma topologia, as repeticoes 4-6 usam outra,
+e assim por diante. O CSV detalhado registra `posicoes_torres` e
+`distancias_torres_m` para auditar cada sorteio.
+
 Quando `repeticoes > 1`, alem da tabela detalhada, o modo JSON tambem salva
 um arquivo `resumo_json_cenarios_*.csv` com medias e desvios padrao por
 combinacao de parametros.
+
+O JSON tambem aceita `workers_json` no topo do arquivo para executar cenarios
+independentes em paralelo. Exemplo:
+
+```json
+{
+  "workers_json": 4,
+  "cenarios": []
+}
+```
+
+Durante a execucao, os resultados sao escritos incrementalmente em um arquivo
+`checkpoint_*.csv` na pasta de resultados. Se a execucao for interrompida, o
+mesmo comando reaproveita esse checkpoint e pula os cenarios ja concluidos.
 
 `modo_execucao` aceita `temporal`, `tradicional`, `monte_carlo` e
 `borda_estatica`. O resultado final fica em `resultados/json_cenarios/` e

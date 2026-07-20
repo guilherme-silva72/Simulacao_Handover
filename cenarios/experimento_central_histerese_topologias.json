@@ -1,0 +1,23 @@
+{
+  "pasta_resultados": "experimentos_principais",
+  "cenarios": [
+    {
+      "cenario": "central_variacao_histerese",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": 4,
+      "histerese": [0, 1, 2, 3, 4],
+      "ttt": 0.32,
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 1.0,
+      "velocidade_ue_ms": 20,
+      "torres_aleatorias": true,
+      "reposicionar_torres_a_cada_rodadas": 1,
+      "distancia_min_torres_m": 600,
+      "distancia_max_torres_m": 1100,
+      "rodadas": 100,
+      "seed_base": [12345, 22345, 32345],
+      "repeticoes": 10
+    }
+  ]
+}

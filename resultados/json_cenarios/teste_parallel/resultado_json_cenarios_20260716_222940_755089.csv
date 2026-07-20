@@ -1,0 +1,17 @@
+cenario,sigma_db,tau_s,tempo_estabilidade_s,delta_t_s,velocidade_ue_ms,histerese_db,ttt_s,rodadas,handovers_totais,ping_pongs_totais
+teste_parallel,1.0,1.0,1.0,0.1,20.0,1.0,0.0,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,5.0,1.0,0.08,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,20.0,1.0,0.08,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,5.0,1.0,0.0,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,20.0,2.0,0.0,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,5.0,2.0,0.0,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,20.0,2.0,0.08,2,1,0
+teste_parallel,1.0,1.0,1.0,0.1,5.0,2.0,0.08,2,1,0
+teste_parallel,2.0,1.0,1.0,0.1,5.0,1.0,0.0,2,1,0
+teste_parallel,2.0,1.0,1.0,0.1,20.0,1.0,0.0,2,2,1
+teste_parallel,2.0,1.0,1.0,0.1,20.0,1.0,0.08,2,2,1
+teste_parallel,2.0,1.0,1.0,0.1,5.0,1.0,0.08,2,1,0
+teste_parallel,2.0,1.0,1.0,0.1,20.0,2.0,0.0,2,2,1
+teste_parallel,2.0,1.0,1.0,0.1,5.0,2.0,0.08,2,1,0
+teste_parallel,2.0,1.0,1.0,0.1,20.0,2.0,0.08,2,2,1
+teste_parallel,2.0,1.0,1.0,0.1,5.0,2.0,0.0,2,1,0

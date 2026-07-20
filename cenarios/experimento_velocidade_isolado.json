@@ -1,0 +1,18 @@
+{
+  "cenarios": [
+    {
+      "cenario": "experimento_velocidade_isolado",
+      "modo_execucao": "tradicional",
+      "mobilidade": "rwp_2d",
+      "sigma_db": 4,
+      "histerese": 2,
+      "ttt": 0.32,
+      "delta_t_s": 0.01,
+      "tempo_estabilidade_s": 1.0,
+      "velocidade_ue_ms": [5, 20, 50, 100],
+      "rodadas": 1000,
+      "seed_base": 12345,
+      "repeticoes": 1
+    }
+  ]
+}
